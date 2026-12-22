@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { X, Star, Upload, Trash2, Camera } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Btn, Modal, TextArea } from "@/components/redesign/ui";
 import { useToast } from "@/context/ToastContext";
 import { createReview } from "@/services/reviewApi";
 import { fileToDataUrl } from "@/utils/fileHelpers";
@@ -30,7 +29,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ orderId, onClose, onSu
         const fileBase64 = await fileToDataUrl(file);
         const response = await api.post<{ url: string }>("/upload/image", {
           fileBase64,
-          folder: `foodie/reviews/${orderId}`
+          folder: `foodie/reviews/${orderId}`,
         });
         return response.url;
       });
@@ -50,21 +49,15 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ orderId, onClose, onSu
     setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     if (rating === 0) {
-      showToast("Please select a rating");
+      showToast("Select a rating");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      await createReview({
-        orderId,
-        rating,
-        comment,
-        images
-      });
+      await createReview({ orderId, rating, comment, images });
       showToast("Thank you for your review!");
       onSuccess();
       onClose();
@@ -77,102 +70,73 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ orderId, onClose, onSu
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <h2 className="text-xl font-bold text-gray-900">Rate your meal</h2>
-          <button onClick={onClose} className="rounded-full p-2 hover:bg-gray-100">
-            <X className="h-5 w-5 text-gray-500" />
+    <Modal
+      open
+      onClose={onClose}
+      title="Rate your meal"
+      footer={
+        <>
+          <Btn v="outline" onClick={onClose}>
+            Maybe later
+          </Btn>
+          <Btn v="primary" disabled={isSubmitting || rating === 0} onClick={handleSubmit}>
+            {isSubmitting ? "Submitting…" : "Submit review"}
+          </Btn>
+        </>
+      }
+    >
+      <div className="row" style={{ fontSize: 34, justifyContent: "center" }} id="stars">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-label={`${n} stars`}
+            style={{ background: "none", border: 0, color: "#b68a32", fontSize: 34, cursor: "pointer" }}
+            onClick={() => setRating(n)}
+          >
+            {n <= rating ? "★" : "☆"}
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {/* Rating */}
-          <div className="flex flex-col items-center gap-2">
-            <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">Overall Rating</p>
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setRating(s)}
-                  className="group relative"
-                >
-                  <Star
-                    className={`h-10 w-10 transition-colors ${
-                      s <= rating ? "fill-yellow-400 text-yellow-400" : "text-gray-200"
-                    }`}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Comment */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">Tell us about your experience</label>
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="What did you like? How was the taste and delivery?"
-              rows={4}
-              className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none focus:border-orange-500 transition-colors resize-none"
-            />
-          </div>
-
-          {/* Photos */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-gray-700">Food Photos (Optional)</label>
-              <label className="cursor-pointer text-sm font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1">
-                <Camera className="h-4 w-4" />
-                Add Photos
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleImageUpload}
-                  disabled={isUploading}
-                />
-              </label>
-            </div>
-
-            <div className="flex flex-wrap gap-3">
-              {images.map((url, i) => (
-                <div key={i} className="relative h-20 w-20 group">
-                  <img src={url} className="h-full w-full rounded-xl object-cover" alt={`Preview ${i}`} />
-                  <button
-                    type="button"
-                    onClick={() => removeImage(i)}
-                    className="absolute -right-2 -top-2 rounded-full bg-red-500 p-1 text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-              {isUploading && (
-                <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-gray-100 animate-pulse">
-                  <Upload className="h-5 w-5 text-gray-400" />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <Button type="button" variant="outline" className="flex-1 rounded-2xl py-6" onClick={onClose}>
-              Maybe later
-            </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting || rating === 0}
-              className="flex-1 rounded-2xl bg-orange-500 py-6 text-white hover:bg-orange-600"
-            >
-              {isSubmitting ? "Submitting..." : "Post Review"}
-            </Button>
-          </div>
-        </form>
+        ))}
       </div>
-    </div>
+      <TextArea
+        label="Your review"
+        placeholder="How was your meal?"
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+      />
+      <div className="field">
+        <label>Photos (optional)</label>
+        <input className="input" type="file" multiple accept="image/*" onChange={handleImageUpload} disabled={isUploading} />
+        {isUploading ? <small>Uploading…</small> : null}
+        {images.length > 0 ? (
+          <div className="row wrap">
+            {images.map((url, i) => (
+              <div key={i} className="food thumb" style={{ backgroundImage: `url(${url})`, position: "relative" }}>
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  onClick={() => removeImage(i)}
+                  style={{
+                    position: "absolute",
+                    top: -6,
+                    right: -6,
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    border: 0,
+                    background: "var(--red)",
+                    color: "#fff",
+                    fontSize: 11,
+                    cursor: "pointer",
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </Modal>
   );
 };

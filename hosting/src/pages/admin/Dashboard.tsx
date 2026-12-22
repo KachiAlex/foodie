@@ -1,65 +1,110 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { AppShell, type WorkspaceNavItem } from "@/components/redesign/shells";
+import { OrderDetailModal } from "@/components/redesign/modals";
 import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  Briefcase,
-  DollarSign,
-  Search,
-  Shield,
-  Users,
-  UserCheck,
-  UserX,
-  Trash2,
-} from "lucide-react";
-import { DashboardLayout } from "@/layouts/DashboardLayout";
-import { Button } from "@/components/ui/button";
+  Avatar,
+  BarChart,
+  Btn,
+  Empty,
+  Food,
+  IconBox,
+  Kpi,
+  Modal,
+  Notice,
+  PageHead,
+  Panel,
+  SearchBox,
+  Status,
+  TablePanel,
+  Td,
+  TextArea,
+  useFmt,
+} from "@/components/redesign/ui";
+import { imgFor } from "@/components/redesign/cards";
 import { useToast } from "@/context/ToastContext";
-import { useCurrency } from "@/context/CurrencyContext";
-import { approvePayoutRequest, triggerVendorAudit, getAllVendors, verifyVendor, getDashboardMetrics, getAdminOrders, getEscrowTransactions, getAdminDisputes, resolveDispute, flagVendor, approveDocument, rejectDocument, getAdminUsers, suspendUser, deleteUser } from "@/services/adminApi";
-import type { DashboardMetrics, AdminOrder, EscrowTransaction, AdminDispute, AdminVendor, AdminUser } from "@/services/adminApi";
+import {
+  approvePayoutRequest,
+  triggerVendorAudit,
+  getAllVendors,
+  verifyVendor,
+  getDashboardMetrics,
+  getAdminOrders,
+  getEscrowTransactions,
+  getAdminDisputes,
+  resolveDispute,
+  flagVendor,
+  approveDocument,
+  rejectDocument,
+  getAdminUsers,
+  suspendUser,
+  deleteUser,
+} from "@/services/adminApi";
+import type {
+  DashboardMetrics,
+  AdminOrder,
+  EscrowTransaction,
+  AdminDispute,
+  AdminVendor,
+  AdminUser,
+  VendorDocument,
+} from "@/services/adminApi";
+
+const ORDER_STATUSES = ["All", "New", "Cooking", "Ready", "Out for delivery", "Delivered", "Disputed", "Cancelled"];
+const KYC_STATUSES = ["All", "Pending KYC", "Approved"];
+const USER_FILTERS = ["All", "Buyer", "Vendor", "Suspended"];
+
+const vendorState = (v: AdminVendor) => (v.noProfile ? "No profile" : v.verified ? "Approved" : "Pending KYC");
+const userState = (u: AdminUser) => (u.verificationStatus === "rejected" ? "Suspended" : "Active");
 
 export function AdminDashboard() {
-  const { symbol } = useCurrency();
+  const fmt = useFmt();
   const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") ?? "overview";
 
-  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
-  const [activeVendorId, setActiveVendorId] = useState<string | null>(null);
-  const [approvingPayoutId, setApprovingPayoutId] = useState<string | null>(null);
-  const [isSchedulingAudit, setIsSchedulingAudit] = useState<string | null>(null);
-  const [resolvingDisputeId, setResolvingDisputeId] = useState<string | null>(null);
-  const [orderSearch, setOrderSearch] = useState("");
-  const [vendorSearch, setVendorSearch] = useState("");
-  const [recentAudits, setRecentAudits] = useState<Record<string, string>>({});
-  const [adminVendors, setAdminVendors] = useState<AdminVendor[]>([]);
-  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
-  const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "buyer" | "vendor" | "admin">("all");
-  const [suspendingUserId, setSuspendingUserId] = useState<string | null>(null);
-  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
-  const [loadingUsers, setLoadingUsers] = useState(false);
+  /* ── Data ── */
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);
   const [escrowTxns, setEscrowTxns] = useState<EscrowTransaction[]>([]);
   const [adminDisputes, setAdminDisputes] = useState<AdminDispute[]>([]);
+  const [adminVendors, setAdminVendors] = useState<AdminVendor[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
 
-  // Per-tab loading states
+  /* ── Filters ── */
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatus, setOrderStatus] = useState("All");
+  const [vendorSearch, setVendorSearch] = useState("");
+  const [vendorStatus, setVendorStatus] = useState("All");
+  const [userSearch, setUserSearch] = useState(searchParams.get("q") ?? "");
+  const [userRoleFilter, setUserRoleFilter] = useState("All");
+  const [chartMode, setChartMode] = useState("7 days");
+
+  /* ── Busy / modal state ── */
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [activeVendorId, setActiveVendorId] = useState<string | null>(null);
+  const [payoutReview, setPayoutReview] = useState<EscrowTransaction | null>(null);
+  const [payoutChecked, setPayoutChecked] = useState(false);
+  const [disputeReview, setDisputeReview] = useState<AdminDispute | null>(null);
+  const [disputeNote, setDisputeNote] = useState("");
+  const [confirmUser, setConfirmUser] = useState<AdminUser | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<AdminUser | null>(null);
+  const [approvingPayoutId, setApprovingPayoutId] = useState<string | null>(null);
+  const [isSchedulingAudit, setIsSchedulingAudit] = useState<string | null>(null);
+  const [resolvingDisputeId, setResolvingDisputeId] = useState<string | null>(null);
+  const [suspendingUserId, setSuspendingUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [recentAudits, setRecentAudits] = useState<Record<string, string>>({});
+
+  /* ── Per-tab loading ── */
   const [loadingOverview, setLoadingOverview] = useState(false);
-  const [loadingOrders, setLoadingOrders]     = useState(false);
-  const [loadingVendors, setLoadingVendors]   = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [loadingVendors, setLoadingVendors] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(false);
   const [loadingCompliance, setLoadingCompliance] = useState(false);
-
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const activeTab = searchParams.get("tab") ?? "overview";
-
-  // Track which tabs have already been fetched so we don't re-fetch on revisit
   const fetchedTabs = useRef<Set<string>>(new Set());
 
-
-  // Overview: metrics only (lightweight)
   useEffect(() => {
     if (activeTab !== "overview" || fetchedTabs.current.has("overview")) return;
     fetchedTabs.current.add("overview");
@@ -70,20 +115,15 @@ export function AdminDashboard() {
       .finally(() => setLoadingOverview(false));
   }, [activeTab]);
 
-  // Orders & Payouts: orders + escrow
   useEffect(() => {
     if (activeTab !== "orders" || fetchedTabs.current.has("orders")) return;
     fetchedTabs.current.add("orders");
     setLoadingOrders(true);
-    Promise.allSettled([
-      getAdminOrders().then(setAdminOrders),
-      getEscrowTransactions().then(setEscrowTxns),
-    ])
-      .catch(() => showToast("Failed to load orders data"))
-      .finally(() => setLoadingOrders(false));
+    Promise.allSettled([getAdminOrders().then(setAdminOrders), getEscrowTransactions().then(setEscrowTxns)]).finally(
+      () => setLoadingOrders(false)
+    );
   }, [activeTab]);
 
-  // Vendors: all vendors (verified + pending)
   useEffect(() => {
     if (activeTab !== "vendors" || fetchedTabs.current.has("vendors")) return;
     fetchedTabs.current.add("vendors");
@@ -94,7 +134,6 @@ export function AdminDashboard() {
       .finally(() => setLoadingVendors(false));
   }, [activeTab]);
 
-  // Users tab
   useEffect(() => {
     if (activeTab !== "users" || fetchedTabs.current.has("users")) return;
     fetchedTabs.current.add("users");
@@ -105,7 +144,6 @@ export function AdminDashboard() {
       .finally(() => setLoadingUsers(false));
   }, [activeTab]);
 
-  // Compliance: disputes + escrow (escrow may already be loaded, still safe to re-fetch)
   useEffect(() => {
     if (activeTab !== "compliance" || fetchedTabs.current.has("compliance")) return;
     fetchedTabs.current.add("compliance");
@@ -113,87 +151,102 @@ export function AdminDashboard() {
     Promise.allSettled([
       getAdminDisputes().then(setAdminDisputes),
       escrowTxns.length === 0 ? getEscrowTransactions().then(setEscrowTxns) : Promise.resolve(),
-    ])
-      .catch(() => showToast("Failed to load compliance data"))
-      .finally(() => setLoadingCompliance(false));
+    ]).finally(() => setLoadingCompliance(false));
   }, [activeTab]);
 
-  // Overview snapshot: recent orders + vendors if not yet loaded
+  // Overview snapshot
   useEffect(() => {
     if (activeTab !== "overview") return;
     if (adminOrders.length === 0) getAdminOrders().then(setAdminOrders).catch(() => {});
     if (adminVendors.length === 0) getAllVendors().then(setAdminVendors).catch(() => {});
+    if (adminDisputes.length === 0) getAdminDisputes().then(setAdminDisputes).catch(() => {});
+    if (escrowTxns.length === 0) getEscrowTransactions().then(setEscrowTxns).catch(() => {});
   }, [activeTab]);
 
-  const payoutQueue = useMemo(
-    () =>
-      escrowTxns
-        .filter((t) => t.status !== "completed")
-        .map((t) => ({
-          id: t.id,
-          vendor: t.vendor?.name ?? "Unknown",
-          amount: Number(t.amount),
-          status: t.status === "pending" ? "Ready" : t.status,
-          age: new Date(t.createdAt).toLocaleDateString(),
-        })),
-    [escrowTxns],
-  );
-
-  const payoutTotal = useMemo(() => payoutQueue.reduce((s, p) => s + p.amount, 0), [payoutQueue]);
+  /* ── Derived ── */
+  const payoutQueue = useMemo(() => escrowTxns.filter((t) => t.status !== "completed"), [escrowTxns]);
+  const payoutTotal = useMemo(() => payoutQueue.reduce((s, p) => s + Number(p.amount), 0), [payoutQueue]);
   const openDisputes = useMemo(() => adminDisputes.filter((d) => d.status === "open"), [adminDisputes]);
-  const pendingVendors = useMemo(() => adminVendors.filter((v) => !v.verified), [adminVendors]);
-
-  const priorityAlerts = useMemo(() => {
-    const alerts: { id: string; label: string; detail: string; severity: "High" | "Medium" }[] = [];
-    if ((metrics?.pendingDisputes ?? 0) > 3)
-      alerts.push({ id: "disputes", label: `${metrics!.pendingDisputes} open disputes`, detail: "Require admin resolution", severity: "High" });
-    if ((metrics?.escrowHeld ?? 0) > 10000)
-      alerts.push({ id: "escrow", label: `${symbol}${Number(metrics!.escrowHeld).toLocaleString()} in escrow backlog`, detail: "Payout approval needed", severity: "High" });
-    if ((metrics?.newVendors ?? 0) > 0)
-      alerts.push({ id: "kyc", label: `${metrics!.newVendors} vendors awaiting KYC`, detail: "Review and approve", severity: "Medium" });
-    return alerts;
-  }, [metrics, symbol]);
-
-
-  const filteredVendors = useMemo(
-    () =>
-      adminVendors.filter((vendor) =>
-        [vendor.user.name, vendor.user.email, vendor.kitchenName, vendor.userId]
-          .some((v) => (v ?? "").toLowerCase().includes(vendorSearch.toLowerCase()))
-      ),
-    [adminVendors, vendorSearch],
-  );
-
-  const filteredUsers = useMemo(() => {
-    return adminUsers.filter((u) => {
-      const matchRole = userRoleFilter === "all" || u.role === userRoleFilter;
-      const matchSearch = [u.name, u.email, u.id]
-        .some((v) => v.toLowerCase().includes(userSearch.toLowerCase()));
-      return matchRole && matchSearch;
-    });
-  }, [adminUsers, userSearch, userRoleFilter]);
+  const pendingVendors = useMemo(() => adminVendors.filter((v) => !v.verified && !v.noProfile), [adminVendors]);
+  const suspendedUsers = useMemo(() => adminUsers.filter((u) => u.verificationStatus === "rejected"), [adminUsers]);
 
   const filteredOrders = useMemo(
     () =>
-      adminOrders.filter((order) =>
-        [order.id, order.buyer?.name ?? "", order.request?.foodName ?? "", order.status]
-          .map((value) => value.toLowerCase())
-          .some((value) => value.includes(orderSearch.toLowerCase())),
+      adminOrders.filter(
+        (o) =>
+          [o.id, o.buyer?.name ?? "", o.request?.foodName ?? "", o.status].some((v) =>
+            v.toLowerCase().includes(orderSearch.toLowerCase())
+          ) && (orderStatus === "All" || o.status.toLowerCase() === orderStatus.toLowerCase())
       ),
-    [adminOrders, orderSearch],
+    [adminOrders, orderSearch, orderStatus]
   );
 
+  const filteredVendors = useMemo(
+    () =>
+      adminVendors.filter(
+        (v) =>
+          [v.user.name, v.user.email, v.kitchenName, v.userId].some((x) =>
+            (x ?? "").toLowerCase().includes(vendorSearch.toLowerCase())
+          ) && (vendorStatus === "All" || vendorState(v) === vendorStatus)
+      ),
+    [adminVendors, vendorSearch, vendorStatus]
+  );
+
+  const filteredUsers = useMemo(
+    () =>
+      adminUsers.filter((u) => {
+        const matchesRole =
+          userRoleFilter === "All" ||
+          (userRoleFilter === "Suspended" ? u.verificationStatus === "rejected" : u.role === userRoleFilter.toLowerCase());
+        const matchesSearch = [u.name, u.email, u.id].some((v) => v.toLowerCase().includes(userSearch.toLowerCase()));
+        return matchesRole && matchesSearch;
+      }),
+    [adminUsers, userSearch, userRoleFilter]
+  );
+
+  /* Real order-activity chart (counts per period) */
+  const orderTrend = useMemo(() => {
+    const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const now = new Date();
+    if (chartMode === "7 days") {
+      const buckets = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now);
+        d.setDate(now.getDate() - (6 - i));
+        return { label: DAY[d.getDay()], key: d.toDateString(), value: 0 };
+      });
+      adminOrders.forEach((o) => {
+        const b = buckets.find((x) => x.key === new Date(o.createdAt).toDateString());
+        if (b) b.value += 1;
+      });
+      return buckets;
+    }
+    const weeks = ["W1", "W2", "W3", "W4"];
+    const totals = [0, 0, 0, 0];
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - 28);
+    adminOrders.forEach((o) => {
+      const d = new Date(o.createdAt);
+      if (d < cutoff) return;
+      const idx = Math.min(3, Math.floor((now.getTime() - d.getTime()) / 604800000));
+      totals[3 - idx] += 1;
+    });
+    return weeks.map((label, i) => ({ label, value: totals[i] }));
+  }, [adminOrders, chartMode]);
+
+  /* ── Handlers (unchanged real logic) ── */
   const handleApprovePayout = async (payoutId: string) => {
     if (approvingPayoutId) return;
     setApprovingPayoutId(payoutId);
     try {
       const response = await approvePayoutRequest(payoutId);
-      setEscrowTxns((prev) => prev.map((t) => t.id === payoutId ? { ...t, status: "completed" } : t));
+      setEscrowTxns((prev) => prev.map((t) => (t.id === payoutId ? { ...t, status: "completed" } : t)));
       showToast(response.message);
+      setPayoutReview(null);
     } catch {
       showToast("Error approving payout");
     } finally {
       setApprovingPayoutId(null);
+      setPayoutChecked(false);
     }
   };
 
@@ -201,14 +254,15 @@ export function AdminDashboard() {
     if (resolvingDisputeId) return;
     setResolvingDisputeId(disputeId);
     try {
-      await resolveDispute(disputeId, "Resolved by admin via dashboard");
-      setAdminDisputes((prev) => prev.map((d) => d.id === disputeId ? { ...d, status: "resolved" } : d));
+      await resolveDispute(disputeId, disputeNote || "Resolved by admin via dashboard");
+      setAdminDisputes((prev) => prev.map((d) => (d.id === disputeId ? { ...d, status: "resolved" } : d)));
       showToast("Dispute resolved");
+      setDisputeReview(null);
     } catch {
-      showToast("Error resolving dispute — marking locally");
-      setAdminDisputes((prev) => prev.map((d) => d.id === disputeId ? { ...d, status: "resolved" } : d));
+      showToast("Error resolving dispute");
     } finally {
       setResolvingDisputeId(null);
+      setDisputeNote("");
     }
   };
 
@@ -233,9 +287,8 @@ export function AdminDashboard() {
     try {
       await verifyVendor(vendorUserId);
       showToast("Vendor approved successfully");
-      setAdminVendors((prev) =>
-        prev.map((v) => v.userId === vendorUserId ? { ...v, verified: true } : v)
-      );
+      setAdminVendors((prev) => prev.map((v) => (v.userId === vendorUserId ? { ...v, verified: true } : v)));
+      setActiveVendorId(null);
     } catch {
       showToast("Error verifying vendor");
     }
@@ -246,10 +299,9 @@ export function AdminDashboard() {
     setSuspendingUserId(userId);
     try {
       await suspendUser(userId, "Suspended by admin");
-      setAdminUsers((prev) =>
-        prev.map((u) => u.id === userId ? { ...u, verificationStatus: "rejected" } : u)
-      );
+      setAdminUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, verificationStatus: "rejected" } : u)));
       showToast("User suspended");
+      setConfirmUser(null);
     } catch {
       showToast("Failed to suspend user");
     } finally {
@@ -259,12 +311,12 @@ export function AdminDashboard() {
 
   const handleDeleteUser = async (userId: string) => {
     if (deletingUserId) return;
-    if (!window.confirm("Permanently delete this user? This cannot be undone.")) return;
     setDeletingUserId(userId);
     try {
       await deleteUser(userId);
       setAdminUsers((prev) => prev.filter((u) => u.id !== userId));
       showToast("User deleted");
+      setConfirmDelete(null);
     } catch {
       showToast("Failed to delete user");
     } finally {
@@ -272,705 +324,580 @@ export function AdminDashboard() {
     }
   };
 
-  const SIDEBAR = {
-    title: "Admin",
-    nav: [
-      { label: "Overview",         to: "/dashboard/admin",                  icon: <Activity  className="h-4 w-4" /> },
-      { label: "Orders & Payouts", to: "/dashboard/admin?tab=orders",       icon: <Briefcase className="h-4 w-4" /> },
-      { label: "Vendors",          to: "/dashboard/admin?tab=vendors",      icon: <UserCheck className="h-4 w-4" /> },
-      { label: "Users",            to: "/dashboard/admin?tab=users",        icon: <Users     className="h-4 w-4" /> },
-      { label: "Compliance",       to: "/dashboard/admin?tab=compliance",   icon: <Shield    className="h-4 w-4" /> },
-    ],
-  };
+  /* ── Shared order table ── */
+  const ordersTable = (orders: AdminOrder[]) => (
+    <TablePanel
+      title="All orders"
+      sub={`${orders.length} orders`}
+      columns={["Order", "Customer", "Date", "Amount", "Status", "Action"]}
+      empty={orders.length ? undefined : "No matching orders."}
+    >
+      {orders.map((o) => (
+        <tr key={o.id}>
+          <Td label="Order">
+            <div className="row">
+              <Food img={imgFor(o.id)} className="thumb" />
+              <div>
+                <strong className="truncate">{o.request?.foodName ?? "Order"}</strong>
+                <small>{o.id.slice(-8).toUpperCase()}</small>
+              </div>
+            </div>
+          </Td>
+          <Td label="Customer">{o.buyer?.name ?? "—"}</Td>
+          <Td label="Date">{new Date(o.createdAt).toLocaleDateString()}</Td>
+          <Td label="Amount">
+            <span className="price">{fmt(o.totalAmount)}</span>
+          </Td>
+          <Td label="Status">
+            <Status s={o.status} />
+          </Td>
+          <Td label="Action">
+            <Btn v="outline" sm onClick={() => setActiveOrderId(o.id)}>
+              View
+            </Btn>
+          </Td>
+        </tr>
+      ))}
+    </TablePanel>
+  );
 
-  const TAB_META: Record<string, { title: string }> = {
-    overview:   { title: "Marketplace Control" },
-    orders:     { title: "Orders & Payouts" },
-    vendors:    { title: "Vendor Management" },
-    users:      { title: "User Management" },
-    compliance: { title: "Compliance" },
-  };
-  const { title: pageTitle } = TAB_META[activeTab] ?? TAB_META.overview;
+  const nav: WorkspaceNavItem[] = [
+    { label: "Overview", to: "/dashboard/admin", icon: "home" },
+    { label: "Orders & payouts", to: "/dashboard/admin?tab=orders", icon: "wallet", badge: payoutQueue.length || undefined },
+    { label: "Vendors & KYC", to: "/dashboard/admin?tab=vendors", icon: "shield", badge: pendingVendors.length || undefined },
+    { label: "Users", to: "/dashboard/admin?tab=users", icon: "people" },
+    { label: "Compliance", to: "/dashboard/admin?tab=compliance", icon: "alert", badge: openDisputes.length || undefined },
+  ];
+  const activeLabel =
+    nav.find((n) => n.to === `/dashboard/admin${activeTab === "overview" ? "" : `?tab=${activeTab}`}`)?.label ?? "Overview";
+
+  const activeVendor = activeVendorId ? adminVendors.find((v) => v.userId === activeVendorId) ?? null : null;
+  const activeOrder = activeOrderId ? adminOrders.find((o) => o.id === activeOrderId) ?? null : null;
 
   return (
-    <DashboardLayout
-      sidebar={SIDEBAR}
-      title={pageTitle}
-    >
-      <section className="space-y-6">
-
-        {/* ════════════════════════════════════════════════════════════════
-            OVERVIEW TAB
-        ════════════════════════════════════════════════════════════════ */}
-        {activeTab === "overview" && (
-          <>
-            {loadingOverview && (
-              <div className="space-y-4 animate-pulse">
-                <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                  {[1,2,3,4,5].map((i) => <div key={i} className="h-28 rounded-2xl bg-white/5" />)}
-                </div>
-                <div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-                  <div className="h-64 rounded-2xl bg-white/5" />
-                  <div className="h-64 rounded-2xl bg-white/5" />
-                </div>
+    <AppShell role="admin" nav={nav} activeLabel={activeLabel}>
+      {/* ═══ OVERVIEW ═══ */}
+      {activeTab === "overview" && (
+        <>
+          <PageHead
+            title="Marketplace overview"
+            desc="Monitor activity, verify kitchens and manage payout and compliance priorities."
+            actions={
+              <Btn v="outline" icon="arrow" onClick={() => navigate("/dashboard/admin?tab=orders")}>
+                Review operations
+              </Btn>
+            }
+          />
+          {loadingOverview ? (
+            <Empty icon="chart" title="Loading metrics" desc="Fetching marketplace activity…" />
+          ) : (
+            <>
+              <div className="grid g5">
+                <Kpi label="Total requests" value={metrics?.totalRequests ?? "—"} sub="Marketplace activity" icon="requests" />
+                <Kpi label="Active proposals" value={metrics?.activeBids ?? "—"} sub="Current proposal records" icon="file" />
+                <Kpi label="Escrow held" value={fmt(payoutTotal || metrics?.escrowHeld || 0)} sub="Pending payout records" icon="wallet" />
+                <Kpi label="Open disputes" value={metrics?.pendingDisputes ?? openDisputes.length} sub="Needs review" icon="alert" tone="alert" />
+                <Kpi label="Pending KYC" value={metrics?.newVendors ?? pendingVendors.length} sub="Kitchens awaiting review" icon="shield" tone="warn" />
               </div>
-            )}
-            {!loadingOverview && <>
-            {/* Clickable KPI cards */}
-            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-              {[
-                { label: "Total Requests", value: metrics?.totalRequests ?? "—", prefix: "", bg: "bg-gradient-to-br from-orange-500 to-amber-500", to: null },
-                { label: "Active Bids",    value: metrics?.activeBids    ?? "—", prefix: "", bg: "bg-gradient-to-br from-violet-600 to-purple-700", to: null },
-                { label: "Escrow Held",   value: metrics ? Number(metrics.escrowHeld).toLocaleString() : "—", prefix: symbol, bg: "bg-gradient-to-br from-emerald-500 to-teal-600", to: "/dashboard/admin?tab=orders" },
-                { label: "Open Disputes", value: metrics?.pendingDisputes ?? "—", prefix: "", bg: (metrics?.pendingDisputes ?? 0) > 3 ? "bg-gradient-to-br from-red-600 to-rose-700" : "bg-gradient-to-br from-blue-500 to-cyan-600", to: "/dashboard/admin?tab=compliance" },
-                { label: "Pending KYC",   value: metrics?.newVendors     ?? "—", prefix: "", bg: (metrics?.newVendors ?? 0) > 0 ? "bg-gradient-to-br from-amber-500 to-orange-600" : "bg-gradient-to-br from-slate-600 to-slate-700", to: "/dashboard/admin?tab=vendors" },
-              ].map((card) => (
-                <motion.div
-                  key={card.label}
-                  className={`relative rounded-2xl p-5 shadow-lg ${card.bg} ${card.to ? "cursor-pointer" : ""}`}
-                  whileHover={{ y: -3, scale: 1.01 }}
-                  onClick={() => card.to && navigate(card.to)}
-                >
-                  <p className="text-xs font-bold uppercase tracking-widest text-white/60">{card.label}</p>
-                  <h3 className="mt-3 text-3xl font-extrabold text-white">{card.prefix}{card.value}</h3>
-                  {card.to && <ArrowRight className="absolute bottom-4 right-4 h-4 w-4 text-white/40" />}
-                </motion.div>
-              ))}
-            </div>
-
-            {/* Action banners — only shown when there's something to act on */}
-            <AnimatePresence>
-              {priorityAlerts.length > 0 && (
-                <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-2">
-                  {priorityAlerts.map((alert) => {
-                    const dest = alert.id === "disputes" ? "/dashboard/admin?tab=compliance"
-                               : alert.id === "escrow"   ? "/dashboard/admin?tab=orders"
-                               : "/dashboard/admin?tab=vendors";
-                    return (
-                      <button
-                        key={alert.id}
-                        onClick={() => navigate(dest)}
-                        className={`flex w-full items-center justify-between rounded-2xl px-5 py-3 text-left transition-opacity hover:opacity-90 ${alert.severity === "High" ? "border border-red-500/30 bg-red-500/10" : "border border-amber-500/30 bg-amber-500/10"}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <AlertTriangle className={`h-4 w-4 shrink-0 ${alert.severity === "High" ? "text-red-400" : "text-amber-400"}`} />
-                          <div>
-                            <p className={`text-sm font-semibold ${alert.severity === "High" ? "text-red-300" : "text-amber-300"}`}>{alert.label}</p>
-                            <p className={`text-xs ${alert.severity === "High" ? "text-red-400/70" : "text-amber-400/70"}`}>{alert.detail}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${alert.severity === "High" ? "bg-red-500/20 text-red-300" : "bg-amber-500/20 text-amber-300"}`}>{alert.severity}</span>
-                          <ArrowRight className="h-4 w-4 text-white/30" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Overview summary row: recent orders + pending KYC snapshot */}
-            <div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-              {/* Recent orders preview */}
-              <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Recent orders</p>
-                    <h2 className="text-xl font-extrabold text-white">Network activity</h2>
-                  </div>
-                  <button onClick={() => navigate("/dashboard/admin?tab=orders")} className="flex items-center gap-1 text-xs font-semibold text-orange-400 hover:text-orange-300">
-                    View all <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs uppercase tracking-wider text-gray-500">
-                      <tr>
-                        <th className="pb-3">Order</th>
-                        <th className="pb-3">Buyer</th>
-                        <th className="pb-3">Amount</th>
-                        <th className="pb-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {adminOrders.slice(0, 5).map((order) => (
-                        <tr key={order.id} className="cursor-pointer hover:bg-white/3" onClick={() => setActiveOrderId(order.id)}>
-                          <td className="py-2.5 font-semibold text-orange-400">{order.id.slice(-8).toUpperCase()}</td>
-                          <td className="py-2.5 text-gray-300">{order.buyer?.name ?? "—"}</td>
-                          <td className="py-2.5 font-semibold text-emerald-400">{symbol}{Number(order.totalAmount).toLocaleString()}</td>
-                          <td className="py-2.5">
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${order.status === "completed" ? "bg-emerald-500/20 text-emerald-400" : order.status === "dispute" ? "bg-red-500/20 text-red-400" : "bg-white/10 text-gray-400"}`}>
-                              {order.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                      {adminOrders.length === 0 && (
-                        <tr><td colSpan={4} className="py-6 text-center text-sm text-gray-500">No orders yet.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+              <div className="sectiongap">
+                <Notice
+                  amber
+                  icon="alert"
+                  title="Priority queue"
+                  desc="Review pending verification dossiers and eligible payouts before releasing funds."
+                  action={
+                    <Btn v="outline" sm icon="arrow" onClick={() => navigate("/dashboard/admin?tab=vendors")}>
+                      Open KYC queue
+                    </Btn>
+                  }
+                />
               </div>
-
-              {/* Pending KYC snapshot */}
-              <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Pending KYC</p>
-                    <h3 className="text-xl font-extrabold text-white">{pendingVendors.length} awaiting review</h3>
+              <div className="split sectiongap">
+                <BarChart
+                  title="Order activity"
+                  amount={`${orderTrend.reduce((s, d) => s + d.value, 0)} orders`}
+                  values={orderTrend.map((d) => d.value)}
+                  labels={orderTrend.map((d) => d.label)}
+                  period={chartMode}
+                  onPeriod={setChartMode}
+                />
+                <Panel className="stack">
+                  <div className="row between">
+                    <h3>Operational queues</h3>
+                    <Status s="Review required" />
                   </div>
-                  <button onClick={() => navigate("/dashboard/admin?tab=vendors")} className="flex items-center gap-1 text-xs font-semibold text-orange-400 hover:text-orange-300">
-                    Manage <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="mt-4 space-y-2">
-                  {pendingVendors.slice(0, 4).map((v) => (
-                    <div key={v.id} className="flex items-center justify-between rounded-xl border border-white/8 bg-white/5 px-4 py-3">
-                      <div>
-                        <p className="text-sm font-semibold text-white">{v.user.name}</p>
-                        <p className="text-xs text-gray-400">{v.kitchenName || v.city || "—"}</p>
+                  {(
+                    [
+                      ["shield", "Pending KYC", pendingVendors.length, "/dashboard/admin?tab=vendors"],
+                      ["wallet", "Pending payouts", payoutQueue.length, "/dashboard/admin?tab=orders"],
+                      ["alert", "Open disputes", openDisputes.length, "/dashboard/admin?tab=compliance"],
+                    ] as const
+                  ).map(([icn, t, n, r]) => (
+                    <div className="listrow" key={t}>
+                      <IconBox icon={icn} />
+                      <div className="grow">
+                        <strong>{t}</strong>
+                        <p className="tiny">{n} items</p>
                       </div>
-                      <Button size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700 h-7 text-xs px-3" onClick={() => handleVerifyVendor(v.userId)}>
-                        Approve
-                      </Button>
+                      <Btn v="outline" sm onClick={() => navigate(r)}>
+                        Review
+                      </Btn>
                     </div>
                   ))}
-                  {pendingVendors.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-gray-500">No pending vendors.</p>
-                  )}
-                  {pendingVendors.length > 4 && (
-                    <p className="text-center text-xs text-gray-500">+{pendingVendors.length - 4} more in <button onClick={() => navigate("/dashboard/admin?tab=vendors")} className="text-orange-400 underline">Vendors</button></p>
-                  )}
-                </div>
+                </Panel>
               </div>
-            </div>
-            </>}
-          </>
-        )}
+              <div className="sectiongap">{ordersTable(adminOrders.slice(0, 10))}</div>
+            </>
+          )}
+        </>
+      )}
 
-        {/* ════════════════════════════════════════════════════════════════
-            ORDERS & PAYOUTS TAB
-        ════════════════════════════════════════════════════════════════ */}
-        {activeTab === "orders" && (
-          <div className="space-y-4">
-            {loadingOrders && (
-              <div className="space-y-4 animate-pulse">
-                <div className="grid gap-4 sm:grid-cols-3">{[1,2,3].map((i) => <div key={i} className="h-28 rounded-2xl bg-white/5" />)}</div>
-                <div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-                  <div className="h-72 rounded-2xl bg-white/5" />
-                  <div className="h-72 rounded-2xl bg-white/5" />
-                </div>
+      {/* ═══ ORDERS & PAYOUTS ═══ */}
+      {activeTab === "orders" && (
+        <>
+          <PageHead title="Orders & payouts" desc="Review marketplace transactions and approve eligible escrow payouts." />
+          {loadingOrders ? (
+            <Empty icon="orders" title="Loading orders" desc="Fetching transactions…" />
+          ) : (
+            <>
+              <div className="grid g3">
+                <Kpi label="Orders" value={adminOrders.length} sub="All records" icon="orders" />
+                <Kpi label="Pending payouts" value={payoutQueue.length} sub="Awaiting administrator review" icon="wallet" />
+                <Kpi label="Escrow held" value={fmt(payoutTotal)} sub="Awaiting release" icon="lock" />
               </div>
-            )}
-            {!loadingOrders && <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              {[
-                { label: "Total orders", value: adminOrders.length, bg: "bg-gradient-to-br from-orange-500 to-amber-500" },
-                { label: "Pending payouts", value: payoutQueue.length, bg: "bg-gradient-to-br from-emerald-500 to-teal-600" },
-                { label: "Escrow held", value: `${symbol}${payoutTotal.toLocaleString()}`, bg: "bg-gradient-to-br from-violet-600 to-purple-700" },
-              ].map((s) => (
-                <div key={s.label} className={`rounded-2xl p-5 ${s.bg}`}>
-                  <p className="text-xs font-bold uppercase tracking-widest text-white/60">{s.label}</p>
-                  <p className="mt-2 text-3xl font-extrabold text-white">{s.value}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-              {/* Full orders table */}
-              <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-                <p className="text-xs font-bold uppercase tracking-widest text-gray-400">All orders</p>
-                <h2 className="mt-0.5 text-2xl font-extrabold text-white">Order management</h2>
-                <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                  <Search className="h-4 w-4 text-gray-400" />
-                  <input value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Search order, buyer, item, status"
-                    className="w-full bg-transparent text-sm text-gray-200 outline-none placeholder:text-gray-500" />
-                </div>
-                <div className="mt-6 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs uppercase tracking-wider text-gray-500">
-                      <tr>
-                        <th className="pb-3">Order</th>
-                        <th className="pb-3">Buyer</th>
-                        <th className="pb-3">Item</th>
-                        <th className="pb-3">Amount</th>
-                        <th className="pb-3">Status</th>
-                        <th className="pb-3 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {filteredOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-white/3">
-                          <td className="py-3 font-semibold text-orange-400">{order.id.slice(-8).toUpperCase()}</td>
-                          <td className="py-3 text-gray-300">{order.buyer?.name ?? "—"}</td>
-                          <td className="py-3 text-gray-300">{order.request?.foodName ?? "—"}</td>
-                          <td className="py-3 font-semibold text-emerald-400">{symbol}{Number(order.totalAmount).toLocaleString()}</td>
-                          <td className="py-3">
-                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${order.status === "completed" ? "bg-emerald-500/20 text-emerald-400" : order.status === "dispute" ? "bg-red-500/20 text-red-400" : "bg-white/10 text-gray-400"}`}>
-                              {order.status}
-                            </span>
-                          </td>
-                          <td className="py-3 text-right">
-                            <Button variant="ghost" size="sm" className="text-orange-400 hover:text-orange-300" onClick={() => setActiveOrderId(order.id)}>
-                              Review
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {filteredOrders.length === 0 && (
-                        <tr><td colSpan={6} className="py-6 text-center text-sm text-gray-500">No orders match &quot;{orderSearch}&quot;</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Payout queue */}
-              <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Payout queue</p>
-                    <h3 className="text-2xl font-extrabold text-white">{symbol}{payoutTotal.toLocaleString()}</h3>
-                    <p className="text-xs text-gray-400">{payoutQueue.length} pending · awaiting release</p>
-                  </div>
-                  <div className="rounded-xl bg-emerald-500/15 p-2.5"><DollarSign className="h-5 w-5 text-emerald-400" /></div>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {payoutQueue.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-gray-500">No pending payouts.</p>
-                  )}
-                  {payoutQueue.map((payout) => (
-                    <div key={payout.id} className="rounded-xl border border-white/8 bg-white/5 p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{payout.vendor}</p>
-                          <p className="text-xs text-gray-400">{payout.age}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-base font-semibold text-emerald-400">{symbol}{payout.amount.toLocaleString()}</p>
-                          <span className="text-xs font-semibold text-amber-400">{payout.status}</span>
-                        </div>
-                      </div>
-                      <Button size="sm" className="mt-3 w-full bg-orange-500 text-white hover:bg-orange-600"
-                        disabled={approvingPayoutId === payout.id}
-                        onClick={() => handleApprovePayout(payout.id)}>
-                        {approvingPayoutId === payout.id ? "Releasing..." : "Approve payout"}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-            </div>}
-          </div>
-        )}
-
-        {/* ════════════════════════════════════════════════════════════════
-            VENDORS TAB
-        ════════════════════════════════════════════════════════════════ */}
-        {activeTab === "vendors" && (
-          <div className="space-y-4">
-            {loadingVendors && (
-              <div className="space-y-4 animate-pulse">
-                <div className="grid gap-4 sm:grid-cols-3">{[1,2,3].map((i) => <div key={i} className="h-28 rounded-2xl bg-white/5" />)}</div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3,4,5,6].map((i) => <div key={i} className="h-44 rounded-2xl bg-white/5" />)}</div>
-              </div>
-            )}
-            {!loadingVendors && <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              {[
-                { label: "Total vendors",   value: adminVendors.length,   bg: "bg-gradient-to-br from-orange-500 to-amber-500" },
-                { label: "Pending KYC",     value: pendingVendors.length, bg: "bg-gradient-to-br from-amber-500 to-orange-600" },
-                { label: "Approved",        value: adminVendors.filter((v) => v.verified).length, bg: "bg-gradient-to-br from-emerald-500 to-teal-600" },
-              ].map((s) => (
-                <div key={s.label} className={`rounded-2xl p-5 ${s.bg}`}>
-                  <p className="text-xs font-bold uppercase tracking-widest text-white/60">{s.label}</p>
-                  <p className="mt-2 text-3xl font-extrabold text-white">{s.value}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Vendor management</p>
-                  <h2 className="text-2xl font-extrabold text-white">KYC Queue</h2>
-                </div>
-                <div className="rounded-xl bg-orange-500/15 p-2.5"><Shield className="h-5 w-5 text-orange-400" /></div>
-              </div>
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                <Search className="h-4 w-4 text-gray-400" />
-                <input value={vendorSearch} onChange={(e) => setVendorSearch(e.target.value)}
-                  placeholder="Search vendor name or ID"
-                  className="w-full bg-transparent text-sm text-gray-200 outline-none placeholder:text-gray-500" />
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredVendors.map((vendor) => (
-                  <div key={vendor.userId} className="rounded-xl border border-white/8 bg-white/5 p-4 flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-semibold text-white truncate">{vendor.user.name}</h4>
-                        <p className="text-xs text-gray-400 truncate">{vendor.kitchenName || [vendor.streetAddress, vendor.city].filter(Boolean).join(", ") || vendor.userId}</p>
-                        <p className="text-xs text-gray-500">{vendor.user.email}</p>
-                      </div>
-                      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        vendor.noProfile ? "bg-slate-500/20 text-slate-400" :
-                        vendor.verified ? "bg-emerald-500/20 text-emerald-400" :
-                        "bg-amber-500/20 text-amber-400"
-                      }`}>
-                        {vendor.noProfile ? "No Profile" : vendor.verified ? "Approved" : "Pending"}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {!vendor.noProfile && (
-                        <Button variant="outline" size="sm" className="border-white/20 text-gray-300 hover:bg-white/10 h-7 text-xs" onClick={() => setActiveVendorId(vendor.userId)}>
-                          View dossier
-                        </Button>
-                      )}
-                      {!vendor.noProfile && (
-                        <Button variant="ghost" size="sm" className="text-orange-400 hover:text-orange-300 h-7 text-xs"
-                          disabled={isSchedulingAudit === vendor.userId}
-                          onClick={() => handleTriggerAudit(vendor.userId)}>
-                          {isSchedulingAudit === vendor.userId ? "Scheduling…" : recentAudits[vendor.userId] ? "Audit ✓" : "Trigger audit"}
-                        </Button>
-                      )}
-                      {!vendor.verified && !vendor.noProfile && (
-                        <Button size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700 h-7 text-xs" onClick={() => handleVerifyVendor(vendor.userId)}>
-                          Approve KYC
-                        </Button>
-                      )}
-                      {vendor.noProfile && (
-                        <span className="text-xs text-gray-500 italic">Vendor hasn&apos;t completed setup</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {filteredVendors.length === 0 && (
-                  <div className="col-span-full rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-gray-500">
-                    {vendorSearch ? `No vendors match "${vendorSearch}"` : "No vendors registered yet."}
-                  </div>
-                )}
-              </div>
-            </div>
-            </div>}
-          </div>
-        )}
-
-        {/* ════════════════════════════════════════════════════════════════
-            USERS TAB
-        ════════════════════════════════════════════════════════════════ */}
-        {activeTab === "users" && (
-          <div className="space-y-4">
-            {loadingUsers && (
-              <div className="space-y-4 animate-pulse">
-                <div className="grid gap-4 sm:grid-cols-4">{[1,2,3,4].map((i) => <div key={i} className="h-24 rounded-2xl bg-white/5" />)}</div>
-                <div className="h-96 rounded-2xl bg-white/5" />
-              </div>
-            )}
-            {!loadingUsers && (
-              <div className="space-y-4">
-                {/* KPI strip */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    { label: "Total users",   value: adminUsers.length,                                      bg: "bg-gradient-to-br from-orange-500 to-amber-500" },
-                    { label: "Buyers",        value: adminUsers.filter((u) => u.role === "buyer").length,   bg: "bg-gradient-to-br from-blue-500 to-cyan-600" },
-                    { label: "Vendors",       value: adminUsers.filter((u) => u.role === "vendor").length,  bg: "bg-gradient-to-br from-violet-600 to-purple-700" },
-                    { label: "Suspended",     value: adminUsers.filter((u) => u.verificationStatus === "rejected").length, bg: "bg-gradient-to-br from-red-600 to-rose-700" },
-                  ].map((s) => (
-                    <div key={s.label} className={`rounded-2xl p-5 ${s.bg}`}>
-                      <p className="text-xs font-bold uppercase tracking-widest text-white/60">{s.label}</p>
-                      <p className="mt-2 text-3xl font-extrabold text-white">{s.value}</p>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Filter + search bar */}
-                <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Platform users</p>
-                      <h2 className="text-2xl font-extrabold text-white">User Management</h2>
-                    </div>
-                    <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 sm:w-64">
-                      <Search className="h-4 w-4 text-gray-400" />
-                      <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="Search name, email or ID"
-                        className="w-full bg-transparent text-sm text-gray-200 outline-none placeholder:text-gray-500" />
-                    </div>
-                  </div>
-                  {/* Role filter tabs */}
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {(["all", "buyer", "vendor", "admin"] as const).map((r) => (
-                      <button key={r} onClick={() => setUserRoleFilter(r)}
-                        className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-                          userRoleFilter === r
-                            ? "bg-orange-500 text-white"
-                            : "bg-white/5 text-gray-400 hover:bg-white/10"
-                        }`}>
-                        {r === "all" ? "All" : r.charAt(0).toUpperCase() + r.slice(1) + "s"}
-                      </button>
+              <div className="sectiongap">
+                <div className="filters">
+                  <SearchBox value={orderSearch} onChange={setOrderSearch} placeholder="Search orders" />
+                  <select className="select" aria-label="Order status" value={orderStatus} onChange={(e) => setOrderStatus(e.target.value)}>
+                    {ORDER_STATUSES.map((s) => (
+                      <option key={s}>{s}</option>
                     ))}
-                  </div>
-
-                  {/* Users table */}
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="text-xs uppercase tracking-wider text-gray-500">
-                        <tr>
-                          <th className="pb-3 pr-4">User</th>
-                          <th className="pb-3 pr-4">Role</th>
-                          <th className="pb-3 pr-4">Status</th>
-                          <th className="pb-3 pr-4">Orders</th>
-                          <th className="pb-3 pr-4">Joined</th>
-                          <th className="pb-3">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {filteredUsers.map((user) => (
-                          <tr key={user.id} className="hover:bg-white/3">
-                            <td className="py-3 pr-4">
-                              <p className="font-semibold text-white">{user.name}</p>
-                              <p className="text-xs text-gray-400">{user.email}</p>
-                              {user.vendorProfile && (
-                                <p className="text-xs text-violet-400">{user.vendorProfile.kitchenName}</p>
-                              )}
-                            </td>
-                            <td className="py-3 pr-4">
-                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                user.role === "admin" ? "bg-orange-500/20 text-orange-400" :
-                                user.role === "vendor" ? "bg-violet-500/20 text-violet-400" :
-                                "bg-blue-500/20 text-blue-400"
-                              }`}>{user.role}</span>
-                            </td>
-                            <td className="py-3 pr-4">
-                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                user.verificationStatus === "verified" ? "bg-emerald-500/20 text-emerald-400" :
-                                user.verificationStatus === "rejected" ? "bg-red-500/20 text-red-400" :
-                                "bg-gray-500/20 text-gray-400"
-                              }`}>{user.verificationStatus}</span>
-                            </td>
-                            <td className="py-3 pr-4 text-gray-300">
-                              {user.role === "vendor" && user.vendorProfile
-                                ? user.vendorProfile.totalOrders
-                                : user._count.ordersAsBuyer}
-                            </td>
-                            <td className="py-3 pr-4 text-xs text-gray-400">
-                              {new Date(user.createdAt).toLocaleDateString()}
-                            </td>
-                            <td className="py-3">
-                              <div className="flex items-center gap-1">
-                                {user.verificationStatus !== "rejected" && user.role !== "admin" && (
-                                  <button
-                                    title="Suspend user"
-                                    disabled={suspendingUserId === user.id}
-                                    onClick={() => handleSuspendUser(user.id)}
-                                    className="rounded-lg p-1.5 text-amber-400 hover:bg-amber-500/15 disabled:opacity-50 transition-colors">
-                                    <UserX className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {user.role !== "admin" && (
-                                  <button
-                                    title="Delete user"
-                                    disabled={deletingUserId === user.id}
-                                    onClick={() => handleDeleteUser(user.id)}
-                                    className="rounded-lg p-1.5 text-red-400 hover:bg-red-500/15 disabled:opacity-50 transition-colors">
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                        {filteredUsers.length === 0 && (
-                          <tr>
-                            <td colSpan={6} className="py-10 text-center text-sm text-gray-500">
-                              {userSearch || userRoleFilter !== "all" ? "No users match current filters." : "No users found."}
-                            </td>
-                          </tr>
+                  </select>
+                </div>
+                {ordersTable(filteredOrders)}
+              </div>
+              <div className="sectiongap">
+                <TablePanel
+                  title="Payout queue"
+                  sub="Only release funds after eligibility checks and dispute review."
+                  columns={["Vendor", "Order", "Age", "Amount", "Status", "Action"]}
+                  empty={payoutQueue.length ? undefined : "No pending payouts."}
+                >
+                  {payoutQueue.map((t) => (
+                    <tr key={t.id}>
+                      <Td label="Vendor">{t.vendor?.name ?? "Unknown"}</Td>
+                      <Td label="Order">{t.id.slice(-8).toUpperCase()}</Td>
+                      <Td label="Age">{new Date(t.createdAt).toLocaleDateString()}</Td>
+                      <Td label="Amount">
+                        <span className="price">{fmt(t.amount)}</span>
+                      </Td>
+                      <Td label="Status">
+                        <Status s={t.status === "pending" ? "Ready" : t.status} />
+                      </Td>
+                      <Td label="Action">
+                        {t.status !== "completed" ? (
+                          <Btn
+                            v="outline"
+                            sm
+                            onClick={() => {
+                              setPayoutChecked(false);
+                              setPayoutReview(t);
+                            }}
+                          >
+                            Review payout
+                          </Btn>
+                        ) : (
+                          "—"
                         )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                      </Td>
+                    </tr>
+                  ))}
+                </TablePanel>
               </div>
-            )}
-          </div>
-        )}
+            </>
+          )}
+        </>
+      )}
 
-        {/* ════════════════════════════════════════════════════════════════
-            COMPLIANCE TAB
-        ════════════════════════════════════════════════════════════════ */}
-        {activeTab === "compliance" && (
-          <div className="space-y-4">
-            {loadingCompliance && (
-              <div className="space-y-4 animate-pulse">
-                <div className="grid gap-4 sm:grid-cols-3">{[1,2,3].map((i) => <div key={i} className="h-28 rounded-2xl bg-white/5" />)}</div>
-                <div className="h-96 rounded-2xl bg-white/5" />
+      {/* ═══ VENDORS & KYC ═══ */}
+      {activeTab === "vendors" && (
+        <>
+          <PageHead title="Vendors & verification" desc="Maintain marketplace trust by reviewing kitchens and identity records." />
+          {loadingVendors ? (
+            <Empty icon="shield" title="Loading vendors" desc="Fetching vendor records…" />
+          ) : (
+            <>
+              <div className="grid g3">
+                <Kpi label="Registered vendors" value={adminVendors.length} sub="Vendor records" icon="people" />
+                <Kpi label="Pending KYC" value={pendingVendors.length} sub="Review documents" icon="shield" tone="warn" />
+                <Kpi label="Approved" value={adminVendors.filter((v) => v.verified).length} sub="Verified kitchens" icon="check" />
               </div>
-            )}
-            {!loadingCompliance && <div className="space-y-4">
-            {/* Compliance KPI strip */}
-            <div className="grid gap-4 sm:grid-cols-3">
-              {[
-                { label: "Open disputes",  value: openDisputes.length,  bg: openDisputes.length > 3 ? "bg-gradient-to-br from-red-600 to-rose-700" : "bg-gradient-to-br from-amber-500 to-orange-600" },
-                { label: "Resolved",       value: adminDisputes.filter((d) => d.status !== "open").length, bg: "bg-gradient-to-br from-emerald-500 to-teal-600" },
-                { label: "Escrow backlog", value: `${symbol}${payoutTotal.toLocaleString()}`, bg: "bg-gradient-to-br from-violet-600 to-purple-700" },
-              ].map((s) => (
-                <div key={s.label} className={`rounded-2xl p-5 ${s.bg}`}>
-                  <p className="text-xs font-bold uppercase tracking-widest text-white/60">{s.label}</p>
-                  <p className="mt-2 text-3xl font-extrabold text-white">{s.value}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Alert banners */}
-            <AnimatePresence>
-              {priorityAlerts.length > 0 && (
-                <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-2">
-                  {priorityAlerts.map((alert) => (
-                    <div key={alert.id} className={`flex items-center justify-between rounded-2xl px-5 py-3 ${alert.severity === "High" ? "border border-red-500/30 bg-red-500/10" : "border border-amber-500/30 bg-amber-500/10"}`}>
-                      <div className="flex items-center gap-3">
-                        <AlertTriangle className={`h-4 w-4 shrink-0 ${alert.severity === "High" ? "text-red-400" : "text-amber-400"}`} />
+              <div className="filters sectiongap">
+                <SearchBox value={vendorSearch} onChange={setVendorSearch} placeholder="Search vendor or kitchen" />
+                <select className="select" aria-label="KYC status" value={vendorStatus} onChange={(e) => setVendorStatus(e.target.value)}>
+                  {KYC_STATUSES.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <TablePanel title="Vendor registry" columns={["Vendor", "Kitchen", "Location", "Verification", "Action"]}>
+                {filteredVendors.map((v) => (
+                  <tr key={v.userId}>
+                    <Td label="Vendor">
+                      <div className="row">
+                        <Avatar name={v.user.name} />
                         <div>
-                          <p className={`text-sm font-semibold ${alert.severity === "High" ? "text-red-300" : "text-amber-300"}`}>{alert.label}</p>
-                          <p className={`text-xs ${alert.severity === "High" ? "text-red-400/70" : "text-amber-400/70"}`}>{alert.detail}</p>
+                          <strong>{v.user.name}</strong>
+                          <small>{v.user.email}</small>
                         </div>
                       </div>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${alert.severity === "High" ? "bg-red-500/20 text-red-300" : "bg-amber-500/20 text-amber-300"}`}>{alert.severity}</span>
-                    </div>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Full disputes list */}
-            <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Disputes</p>
-                  <h2 className="text-2xl font-extrabold text-white">All disputes</h2>
-                  <p className="text-sm text-gray-400">{adminDisputes.length} total · {openDisputes.length} open</p>
-                </div>
-                <div className={`rounded-xl p-2.5 ${openDisputes.length > 3 ? "bg-red-500/15" : "bg-amber-500/15"}`}>
-                  <AlertTriangle className={`h-5 w-5 ${openDisputes.length > 3 ? "text-red-400" : "text-amber-400"}`} />
-                </div>
-              </div>
-              <div className="mt-4 space-y-3">
-                {adminDisputes.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-gray-500">No disputes found.</p>
-                )}
-                {adminDisputes.map((dispute) => (
-                  <div key={dispute.id} className={`rounded-xl border p-4 ${dispute.status === "open" ? "border-amber-500/30 bg-amber-500/5" : "border-white/8 bg-white/5"}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-white">{dispute.reason}</p>
-                        <p className="text-xs text-gray-400">By {dispute.openedBy?.name ?? "Unknown"} · Order {dispute.order?.id?.slice(-8).toUpperCase() ?? "—"}</p>
-                        <p className="text-xs text-gray-500">{new Date(dispute.openedAt).toLocaleDateString()}</p>
+                    </Td>
+                    <Td label="Kitchen">{v.kitchenName || "—"}</Td>
+                    <Td label="Location">{[v.city, v.state].filter(Boolean).join(", ") || "—"}</Td>
+                    <Td label="Verification">
+                      <Status s={vendorState(v)} />
+                    </Td>
+                    <Td label="Action">
+                      <div className="row gap8 wrap">
+                        {!v.noProfile ? (
+                          <Btn v="outline" sm onClick={() => setActiveVendorId(v.userId)}>
+                            Review dossier
+                          </Btn>
+                        ) : (
+                          <span className="tiny">Setup incomplete</span>
+                        )}
                       </div>
-                      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${dispute.status === "open" ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"}`}>
-                        {dispute.status}
-                      </span>
-                    </div>
-                    {dispute.status === "open" && (
-                      <div className="mt-3 flex gap-2">
-                        <Button size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700"
-                          disabled={resolvingDisputeId === dispute.id}
-                          onClick={() => handleResolveDispute(dispute.id)}>
-                          {resolvingDisputeId === dispute.id ? "Resolving..." : "Resolve"}
-                        </Button>
-                        <Button size="sm" variant="outline" className="border-white/20 text-gray-300 hover:bg-white/10"
-                          onClick={() => { const o = adminOrders.find((ord) => ord.id === dispute.order?.id); if (o) setActiveOrderId(o.id); }}>
-                          View order
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                    </Td>
+                  </tr>
                 ))}
-              </div>
-            </div>
-            </div>}
-          </div>
-        )}
+              </TablePanel>
+              {filteredVendors.length === 0 ? (
+                <div className="sectiongap">
+                  <Empty icon="people" title="No vendors found" desc={vendorSearch ? `No vendors match "${vendorSearch}"` : "No vendors registered yet."} />
+                </div>
+              ) : null}
+            </>
+          )}
+        </>
+      )}
 
-        <AdminOrderDetailModal
-          order={activeOrderId ? adminOrders.find((o) => o.id === activeOrderId) ?? null : null}
+      {/* ═══ USERS ═══ */}
+      {activeTab === "users" && (
+        <>
+          <PageHead title="User management" desc="Review buyer and vendor accounts, and manage account access." />
+          {loadingUsers ? (
+            <Empty icon="people" title="Loading users" desc="Fetching accounts…" />
+          ) : (
+            <>
+              <div className="grid g4">
+                <Kpi label="All users" value={adminUsers.length} sub="Platform records" icon="people" />
+                <Kpi label="Buyers" value={adminUsers.filter((u) => u.role === "buyer").length} sub="Consumer accounts" icon="user" />
+                <Kpi label="Vendors" value={adminUsers.filter((u) => u.role === "vendor").length} sub="Chef accounts" icon="fork" />
+                <Kpi label="Suspended" value={suspendedUsers.length} sub="Access restricted" icon="shield" />
+              </div>
+              <div className="filters sectiongap">
+                <SearchBox value={userSearch} onChange={setUserSearch} placeholder="Search names or emails" />
+                <select className="select" aria-label="User role" value={userRoleFilter} onChange={(e) => setUserRoleFilter(e.target.value)}>
+                  {USER_FILTERS.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <TablePanel
+                title="Account directory"
+                columns={["User", "Role", "Status", "Orders", "Joined", "Action"]}
+                empty={filteredUsers.length ? undefined : "No users match current filters."}
+              >
+                {filteredUsers.map((u) => (
+                  <tr key={u.id}>
+                    <Td label="User">
+                      <div className="row">
+                        <Avatar name={u.name} />
+                        <div>
+                          <strong>{u.name}</strong>
+                          <small>{u.email}</small>
+                          {u.vendorProfile ? <small>{u.vendorProfile.kitchenName}</small> : null}
+                        </div>
+                      </div>
+                    </Td>
+                    <Td label="Role">
+                      <Status s={u.role} />
+                    </Td>
+                    <Td label="Status">
+                      <Status s={userState(u)} />
+                    </Td>
+                    <Td label="Orders">
+                      {u.role === "vendor" && u.vendorProfile ? u.vendorProfile.totalOrders : u._count.ordersAsBuyer}
+                    </Td>
+                    <Td label="Joined">{new Date(u.createdAt).toLocaleDateString()}</Td>
+                    <Td label="Action">
+                      <div className="row gap8">
+                        {u.role !== "admin" && u.verificationStatus !== "rejected" ? (
+                          <Btn v="outline" sm onClick={() => setConfirmUser(u)}>
+                            Suspend
+                          </Btn>
+                        ) : null}
+                        {u.role !== "admin" ? (
+                          <Btn v="danger" sm onClick={() => setConfirmDelete(u)}>
+                            Delete
+                          </Btn>
+                        ) : null}
+                      </div>
+                    </Td>
+                  </tr>
+                ))}
+              </TablePanel>
+            </>
+          )}
+        </>
+      )}
+
+      {/* ═══ COMPLIANCE ═══ */}
+      {activeTab === "compliance" && (
+        <>
+          <PageHead title="Compliance & disputes" desc="Investigate reported order issues and maintain marketplace standards." />
+          {loadingCompliance ? (
+            <Empty icon="shield" title="Loading disputes" desc="Fetching compliance data…" />
+          ) : (
+            <>
+              <div className="grid g3">
+                <Kpi label="Open disputes" value={openDisputes.length} sub="Awaiting investigation" icon="alert" tone="alert" />
+                <Kpi label="Resolved" value={adminDisputes.filter((d) => d.status !== "open").length} sub="Closed cases" icon="check" />
+                <Kpi label="Payout backlog" value={payoutQueue.length} sub="Eligible payouts require review" icon="wallet" />
+              </div>
+              <div className="sectiongap">
+                <Notice
+                  amber
+                  icon="shield"
+                  title="Review evidence before resolution"
+                  desc="Record the reason for every resolution and verify the order and associated payment."
+                />
+              </div>
+              <div className="sectiongap">
+                <TablePanel
+                  title="Dispute queue"
+                  sub={`${adminDisputes.length} total · ${openDisputes.length} open`}
+                  columns={["Case", "Issue", "Reported by", "Reported date", "Status", "Action"]}
+                  empty={adminDisputes.length ? undefined : "No disputes found."}
+                >
+                  {adminDisputes.map((d) => (
+                    <tr key={d.id}>
+                      <Td label="Case">
+                        <strong>{d.id.slice(-8).toUpperCase()}</strong>
+                        <small>Order {d.order?.id?.slice(-8).toUpperCase() ?? "—"}</small>
+                      </Td>
+                      <Td label="Issue">{d.reason}</Td>
+                      <Td label="Reported by">{d.openedBy?.name ?? "Unknown"}</Td>
+                      <Td label="Reported date">{new Date(d.openedAt).toLocaleDateString()}</Td>
+                      <Td label="Status">
+                        <Status s={d.status} />
+                      </Td>
+                      <Td label="Action">
+                        <Btn
+                          v="outline"
+                          sm
+                          onClick={() => {
+                            setDisputeNote("");
+                            setDisputeReview(d);
+                          }}
+                        >
+                          Review case
+                        </Btn>
+                      </Td>
+                    </tr>
+                  ))}
+                </TablePanel>
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {/* ── Order detail ── */}
+      {activeOrder ? (
+        <OrderDetailModal
+          order={{
+            id: activeOrder.id,
+            chef: activeOrder.request?.foodName ?? "—",
+            dishes: activeOrder.request?.foodName ?? "—",
+            amount: activeOrder.totalAmount,
+            eta: new Date(activeOrder.createdAt).toLocaleString(),
+            status: activeOrder.status,
+            buyer: activeOrder.buyer?.name,
+          }}
+          isBuyer={false}
           onClose={() => setActiveOrderId(null)}
         />
+      ) : null}
+
+      {/* ── Payout review ── */}
+      {payoutReview ? (
+        <Modal
+          open
+          onClose={() => setPayoutReview(null)}
+          title="Review escrow payout"
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setPayoutReview(null)}>
+                Cancel
+              </Btn>
+              <Btn
+                v="primary"
+                disabled={!payoutChecked || approvingPayoutId === payoutReview.id}
+                onClick={() => handleApprovePayout(payoutReview.id)}
+              >
+                {approvingPayoutId === payoutReview.id ? "Releasing…" : "Approve payout"}
+              </Btn>
+            </>
+          }
+        >
+          <Panel>
+            <h3>{payoutReview.vendor?.name ?? "Unknown vendor"}</h3>
+            <p>
+              {payoutReview.id.slice(-8).toUpperCase()} · {new Date(payoutReview.createdAt).toLocaleDateString()} pending
+            </p>
+            <div className="price" style={{ fontSize: 30, marginTop: 12 }}>
+              {fmt(payoutReview.amount)}
+            </div>
+          </Panel>
+          <Notice
+            amber
+            icon="shield"
+            title="Release requires verification"
+            desc="Confirm delivery and that no unresolved dispute exists for this order."
+          />
+          <label className="check">
+            <input type="checkbox" checked={payoutChecked} onChange={(e) => setPayoutChecked(e.target.checked)} /> I have reviewed the order
+            and payout eligibility.
+          </label>
+        </Modal>
+      ) : null}
+
+      {/* ── Dispute review ── */}
+      {disputeReview ? (
+        <Modal
+          open
+          onClose={() => setDisputeReview(null)}
+          title={`Dispute ${disputeReview.id.slice(-8).toUpperCase()}`}
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setDisputeReview(null)}>
+                Close
+              </Btn>
+              {disputeReview.status === "open" ? (
+                <Btn
+                  v="primary"
+                  disabled={resolvingDisputeId === disputeReview.id}
+                  onClick={() => handleResolveDispute(disputeReview.id)}
+                >
+                  {resolvingDisputeId === disputeReview.id ? "Resolving…" : "Resolve case"}
+                </Btn>
+              ) : null}
+            </>
+          }
+        >
+          <div className="row between">
+            <h3>{disputeReview.reason}</h3>
+            <Status s={disputeReview.status} />
+          </div>
+          <p>
+            Reported by {disputeReview.openedBy?.name ?? "Unknown"} · {new Date(disputeReview.openedAt).toLocaleDateString()} · Order{" "}
+            {disputeReview.order?.id?.slice(-8).toUpperCase() ?? "—"}
+          </p>
+          <TextArea
+            label="Resolution notes"
+            placeholder="Record the investigation and decision"
+            value={disputeNote}
+            onChange={(e) => setDisputeNote(e.target.value)}
+          />
+        </Modal>
+      ) : null}
+
+      {/* ── Vendor dossier ── */}
+      {activeVendor ? (
         <VendorDossierModal
-          vendor={activeVendorId ? adminVendors.find((v) => v.userId === activeVendorId) ?? null : null}
+          vendor={activeVendor}
           onClose={() => setActiveVendorId(null)}
+          onVerify={handleVerifyVendor}
+          onAudit={handleTriggerAudit}
+          auditing={isSchedulingAudit === activeVendor.userId}
+          audited={Boolean(recentAudits[activeVendor.userId])}
         />
-      </section>
-    </DashboardLayout>
+      ) : null}
+
+      {/* ── Suspend confirm ── */}
+      {confirmUser ? (
+        <Modal
+          open
+          onClose={() => setConfirmUser(null)}
+          title="Suspend account"
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setConfirmUser(null)}>
+                Cancel
+              </Btn>
+              <Btn v="primary" disabled={suspendingUserId === confirmUser.id} onClick={() => handleSuspendUser(confirmUser.id)}>
+                {suspendingUserId === confirmUser.id ? "Suspending…" : "Suspend user"}
+              </Btn>
+            </>
+          }
+        >
+          <p>
+            Suspend <strong>{confirmUser.name}</strong> ({confirmUser.email})? They will lose access to the marketplace until reinstated.
+          </p>
+        </Modal>
+      ) : null}
+
+      {/* ── Delete confirm ── */}
+      {confirmDelete ? (
+        <Modal
+          open
+          onClose={() => setConfirmDelete(null)}
+          title="Delete account"
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setConfirmDelete(null)}>
+                Cancel
+              </Btn>
+              <Btn v="danger" disabled={deletingUserId === confirmDelete.id} onClick={() => handleDeleteUser(confirmDelete.id)}>
+                {deletingUserId === confirmDelete.id ? "Deleting…" : "Delete permanently"}
+              </Btn>
+            </>
+          }
+        >
+          <Notice
+            amber
+            icon="alert"
+            title="This action cannot be undone"
+            desc={`Permanently delete ${confirmDelete.name} (${confirmDelete.email}) and remove their access?`}
+          />
+        </Modal>
+      ) : null}
+    </AppShell>
   );
 }
 
-interface AdminOrderDetailModalProps {
-  order: import("@/services/adminApi").AdminOrder | null;
+/* ── Verification dossier modal ────────────────────────────────────────── */
+
+function VendorDossierModal({
+  vendor,
+  onClose,
+  onVerify,
+  onAudit,
+  auditing,
+  audited,
+}: {
+  vendor: AdminVendor;
   onClose: () => void;
-}
-
-function AdminOrderDetailModal({ order, onClose }: AdminOrderDetailModalProps) {
-  const { symbol } = useCurrency();
-  if (!order) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-2xl bg-[#1a1d27] border border-white/10 p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-orange-400">{order.id}</p>
-            <h3 className="text-2xl font-bold text-white">Order detail</h3>
-            <p className="text-sm text-gray-400">{symbol}{Number(order.totalAmount).toLocaleString()} · {order.status}</p>
-          </div>
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-        <div className="mt-6 space-y-3 text-sm">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Buyer</p>
-              <p className="mt-1 font-semibold text-white">{order.buyer?.name ?? "—"}</p>
-            </div>
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Item</p>
-              <p className="mt-1 font-semibold text-white">{order.request?.foodName ?? "—"}</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Request ID</p>
-              <p className="mt-1 font-semibold text-orange-400">{order.request?.id ?? "—"}</p>
-            </div>
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Total amount</p>
-              <p className="mt-1 font-semibold text-emerald-400">{symbol}{Number(order.totalAmount).toLocaleString()}</p>
-            </div>
-          </div>
-          <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Created</p>
-            <p className="mt-1 text-gray-300">{new Date(order.createdAt).toLocaleString()}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface VendorDossierModalProps {
-  vendor: import("@/services/adminApi").AdminVendor | null;
-  onClose: () => void;
-}
-
-function VendorDossierModal({ vendor, onClose }: VendorDossierModalProps) {
+  onVerify: (userId: string) => void;
+  onAudit: (userId: string) => void;
+  auditing: boolean;
+  audited: boolean;
+}) {
   const { showToast } = useToast();
   const [flagging, setFlagging] = useState(false);
-  const [documents, setDocuments] = useState(vendor?.documents ?? []);
+  const [documents, setDocuments] = useState<VendorDocument[]>(vendor.documents ?? []);
   const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
-  if (!vendor) return null;
 
   const handleFlag = async () => {
     if (flagging) return;
@@ -990,7 +917,7 @@ function VendorDossierModal({ vendor, onClose }: VendorDossierModalProps) {
     setReviewingDocId(docId);
     try {
       await approveDocument(docId);
-      setDocuments((prev) => prev.map((d) => d.id === docId ? { ...d, status: "approved" } : d));
+      setDocuments((prev) => prev.map((d) => (d.id === docId ? { ...d, status: "approved" } : d)));
       showToast("Document approved.");
     } catch {
       showToast("Failed to approve document.");
@@ -1004,7 +931,7 @@ function VendorDossierModal({ vendor, onClose }: VendorDossierModalProps) {
     setReviewingDocId(docId);
     try {
       await rejectDocument(docId, "Does not meet requirements");
-      setDocuments((prev) => prev.map((d) => d.id === docId ? { ...d, status: "rejected" } : d));
+      setDocuments((prev) => prev.map((d) => (d.id === docId ? { ...d, status: "rejected" } : d)));
       showToast("Document rejected.");
     } catch {
       showToast("Failed to reject document.");
@@ -1014,97 +941,74 @@ function VendorDossierModal({ vendor, onClose }: VendorDossierModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-2xl bg-[#1a1d27] border border-white/10 p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-orange-400">{vendor.userId}</p>
-            <h3 className="text-2xl font-bold text-white">Vendor detail</h3>
-            <p className="text-sm text-gray-400">{vendor.user.name} · {vendor.kitchenName}</p>
-          </div>
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
+    <Modal
+      open
+      onClose={onClose}
+      title="Verification dossier"
+      footer={
+        <>
+          <Btn v="danger" disabled={flagging} onClick={handleFlag}>
+            {flagging ? "Flagging…" : "Flag vendor"}
+          </Btn>
+          {!vendor.verified ? (
+            <Btn v="primary" onClick={() => onVerify(vendor.userId)}>
+              Approve vendor
+            </Btn>
+          ) : null}
+        </>
+      }
+    >
+      <div className="row">
+        <Avatar name={vendor.user.name} />
+        <div className="grow">
+          <h3>{vendor.user.name}</h3>
+          <p>
+            {vendor.kitchenName || "Kitchen not set"} · {[vendor.city, vendor.state].filter(Boolean).join(", ") || "—"}
+          </p>
         </div>
-        <div className="mt-6 space-y-3 text-sm">
-          <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Contact</p>
-            <p className="mt-1 font-semibold text-white">{vendor.user.email}</p>
-          </div>
-          <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Address</p>
-            <p className="mt-1 text-gray-200">{vendor.streetAddress || "—"}</p>
-            <p className="text-gray-400">{vendor.city}{vendor.city && vendor.state ? ", " : ""}{vendor.state}</p>
-            <p className="text-gray-500">{vendor.landmark}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">KYC status</p>
-              <p className={`mt-1 font-bold ${vendor.verified ? "text-emerald-400" : "text-amber-400"}`}>{vendor.verified ? "Approved" : "Pending"}</p>
-            </div>
-            <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Orders</p>
-              <p className="mt-1 font-semibold text-white">{vendor.totalOrders}</p>
-            </div>
-          </div>
-          <div className="rounded-xl bg-white/5 border border-white/8 p-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Documents ({documents.length})</p>
-            {documents.length === 0 && (
-              <p className="mt-2 text-gray-500">No documents submitted.</p>
-            )}
-            <div className="mt-2 space-y-2">
-              {documents.map((doc) => (
-                <div
-                  key={doc.id}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3"
-                >
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 hover:opacity-80"
-                  >
-                    <p className="font-semibold text-white capitalize">{doc.type.replace("_", " ")}</p>
-                    <p className="text-xs text-gray-400">{new Date(doc.uploadedAt).toLocaleDateString()}</p>
-                  </a>
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${doc.status === "approved" ? "bg-emerald-500/20 text-emerald-400" : doc.status === "rejected" ? "bg-red-500/20 text-red-400" : "bg-amber-500/20 text-amber-400"}`}>
-                      {doc.status}
-                    </span>
-                    {doc.status === "pending" && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 border-emerald-200 text-emerald-700"
-                          disabled={reviewingDocId === doc.id}
-                          onClick={() => handleApproveDoc(doc.id)}
-                        >
-                          {reviewingDocId === doc.id ? "..." : "Approve"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 border-red-200 text-red-700"
-                          disabled={reviewingDocId === doc.id}
-                          onClick={() => handleRejectDoc(doc.id)}
-                        >
-                          Reject
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="mt-6">
-          <Button className="bg-red-500 text-white" disabled={flagging} onClick={handleFlag}>
-            {flagging ? "Flagging..." : "Flag account"}
-          </Button>
-        </div>
+        <Status s={vendorState(vendor)} />
       </div>
-    </div>
+      <p>{vendor.user.email}</p>
+      <p className="tiny">
+        {vendor.streetAddress}
+        {vendor.landmark ? ` · ${vendor.landmark}` : ""} · {vendor.totalOrders} orders
+      </p>
+      <h3>Documents for review</h3>
+      {documents.length === 0 ? (
+        <p className="tiny">No documents submitted.</p>
+      ) : (
+        documents.map((doc) => (
+          <div className="docrow" key={doc.id}>
+            <IconBox icon="file" />
+            <div className="grow">
+              <a href={doc.url} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+                <strong style={{ textTransform: "capitalize" }}>{doc.type.replace(/_/g, " ")}</strong>
+              </a>
+              <p className="tiny">Uploaded {new Date(doc.uploadedAt).toLocaleDateString()}</p>
+            </div>
+            <Status s={doc.status} />
+            {doc.status === "pending" ? (
+              <>
+                <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => handleApproveDoc(doc.id)}>
+                  Approve
+                </Btn>
+                <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => handleRejectDoc(doc.id)}>
+                  Reject
+                </Btn>
+              </>
+            ) : null}
+          </div>
+        ))
+      )}
+      <Notice
+        amber
+        icon="shield"
+        title="Verification decision"
+        desc="Confirm the documents match the kitchen address before approving this vendor."
+      />
+      <Btn v="outline" icon="shield" disabled={auditing || audited} onClick={() => onAudit(vendor.userId)}>
+        {auditing ? "Scheduling…" : audited ? "Audit scheduled" : "Trigger kitchen audit"}
+      </Btn>
+    </Modal>
   );
 }

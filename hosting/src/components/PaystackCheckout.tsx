@@ -1,13 +1,12 @@
 import { useState, useRef } from "react";
-import { CheckCircle2, CreditCard, Loader2, ShieldCheck, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Btn, Fee, Modal, Notice, Panel, useFmt } from "@/components/redesign/ui";
 import { initiatePayment, verifyPayment } from "@/services/paymentApi";
-import { useCurrency } from "@/context/CurrencyContext";
 
 interface PaystackCheckoutProps {
   orderId: string;
   orderAmount: number;
   foodName: string;
+  chefName?: string;
   foodCost?: number;
   deliveryFee?: number;
   platformFee?: number;
@@ -18,8 +17,8 @@ interface PaystackCheckoutProps {
 
 type Step = "confirm" | "redirecting" | "verifying" | "success" | "error";
 
-export function PaystackCheckout({ orderId, orderAmount, foodName, foodCost, deliveryFee, platformFee, escrowFee, onClose, onSuccess }: PaystackCheckoutProps) {
-  const { symbol } = useCurrency();
+export function PaystackCheckout({ orderId, orderAmount, foodName, chefName, foodCost, deliveryFee, platformFee, escrowFee, onClose, onSuccess }: PaystackCheckoutProps) {
+  const fmt = useFmt();
   const [step, setStep] = useState<Step>("confirm");
   const [errorMsg, setErrorMsg] = useState("");
   const total = orderAmount;
@@ -70,113 +69,82 @@ export function PaystackCheckout({ orderId, orderAmount, foodName, foodCost, del
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-[0.3em] text-gray-400">Secure checkout</p>
-            <h2 className="text-2xl font-semibold text-gray-900">Pay with Paystack</h2>
-          </div>
-          {step !== "redirecting" && step !== "verifying" && (
-            <button type="button" onClick={onClose} className="rounded-full bg-gray-100 p-1.5 text-gray-500 hover:bg-gray-200">
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Confirm step */}
-        {step === "confirm" && (
+    <Modal
+      open
+      onClose={step === "redirecting" || step === "verifying" ? () => {} : onClose}
+      title="Secure checkout"
+      footer={
+        step === "confirm" ? (
           <>
-            <div className="mt-6 rounded-2xl border border-gray-100 p-4">
-              <p className="text-sm text-gray-500">Order</p>
-              <p className="text-lg font-semibold text-gray-900">{foodName}</p>
-              <div className="mt-4 space-y-2 text-sm text-gray-600">
-                {foodCost != null && (
-                  <div className="flex justify-between">
-                    <span>Food cost</span>
-                    <span>{symbol}{foodCost.toLocaleString()}</span>
-                  </div>
-                )}
-                {deliveryFee != null && deliveryFee > 0 && (
-                  <div className="flex justify-between">
-                    <span>Delivery fee</span>
-                    <span>{symbol}{deliveryFee.toLocaleString()}</span>
-                  </div>
-                )}
-                {platformFee != null && platformFee > 0 && (
-                  <div className="flex justify-between">
-                    <span>Platform fee (5%)</span>
-                    <span>{symbol}{platformFee.toLocaleString()}</span>
-                  </div>
-                )}
-                {escrowFee != null && escrowFee > 0 && (
-                  <div className="flex justify-between">
-                    <span>Escrow fee (2%)</span>
-                    <span>{symbol}{escrowFee.toLocaleString()}</span>
-                  </div>
-                )}
-                <div className="mt-2 border-t border-gray-100 pt-2 flex justify-between">
-                  <span className="font-semibold text-gray-900">Total to pay</span>
-                  <span className="font-semibold text-gray-900">{symbol}{total.toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Funds held in escrow — released to vendor only after delivery</span>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <Button variant="outline" className="flex-1 border-gray-200" onClick={onClose}>Cancel</Button>
-              <Button className="flex-1 bg-orange-500 text-white" onClick={handlePay}>
-                <CreditCard className="mr-2 h-4 w-4" />
-                Pay {symbol}{total.toLocaleString()}
-              </Button>
-            </div>
+            <Btn v="outline" onClick={onClose}>
+              Back
+            </Btn>
+            <Btn v="primary" icon="lock" onClick={handlePay}>
+              Pay {fmt(total)}
+            </Btn>
           </>
-        )}
-
-        {/* Redirecting */}
-        {step === "redirecting" && (
-          <div className="mt-10 flex flex-col items-center gap-4 pb-6 text-center">
-            <Loader2 className="h-10 w-10 animate-spin text-orange-500" />
-            <p className="text-lg font-semibold text-gray-900">Opening Paystack…</p>
-            <p className="text-sm text-gray-500">Complete your payment in the new window.</p>
-          </div>
-        )}
-
-        {/* Verifying */}
-        {step === "verifying" && (
-          <div className="mt-10 flex flex-col items-center gap-4 pb-6 text-center">
-            <Loader2 className="h-10 w-10 animate-spin text-orange-500" />
-            <p className="text-lg font-semibold text-gray-900">Verifying payment…</p>
-            <p className="text-sm text-gray-500">We're confirming your transaction. This takes a few seconds.</p>
-            <p className="text-xs text-gray-400">If you've completed payment, close the Paystack tab and we'll verify automatically.</p>
-          </div>
-        )}
-
-        {/* Success */}
-        {step === "success" && (
-          <div className="mt-10 flex flex-col items-center gap-4 pb-6 text-center">
-            <CheckCircle2 className="h-12 w-12 text-emerald-500" />
-            <p className="text-xl font-semibold text-gray-900">Payment confirmed!</p>
-            <p className="text-sm text-gray-500">Your order is now active. The vendor will start cooking shortly.</p>
-            <Button className="mt-2 bg-orange-500 text-white" onClick={onClose}>View order</Button>
-          </div>
-        )}
-
-        {/* Error */}
-        {step === "error" && (
-          <div className="mt-6 flex flex-col gap-4">
-            <div className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">{errorMsg}</div>
-            <div className="flex gap-3">
-              <Button variant="outline" className="flex-1 border-gray-200" onClick={onClose}>Close</Button>
-              <Button className="flex-1 bg-orange-500 text-white" onClick={() => setStep("confirm")}>Try again</Button>
+        ) : step === "success" ? (
+          <Btn v="primary" onClick={onClose}>
+            View order
+          </Btn>
+        ) : step === "error" ? (
+          <>
+            <Btn v="outline" onClick={onClose}>
+              Close
+            </Btn>
+            <Btn v="primary" onClick={() => setStep("confirm")}>
+              Try again
+            </Btn>
+          </>
+        ) : undefined
+      }
+    >
+      {step === "confirm" && (
+        <>
+          <Panel className="stack">
+            <div>
+              <strong>{foodName}</strong>
+              {chefName ? <p>{chefName}</p> : null}
             </div>
+            <div className="sep" />
+            <div>
+              {foodCost != null ? <Fee label="Food cost" value={fmt(foodCost)} /> : null}
+              {deliveryFee != null && deliveryFee > 0 ? <Fee label="Delivery fee" value={fmt(deliveryFee)} /> : null}
+              {platformFee != null && platformFee > 0 ? <Fee label="Platform fee (5% of food cost)" value={fmt(platformFee)} /> : null}
+              {escrowFee != null && escrowFee > 0 ? <Fee label="Escrow fee (2% of food cost)" value={fmt(escrowFee)} /> : null}
+              <Fee label="Total payable" value={fmt(total)} total />
+            </div>
+          </Panel>
+          <Notice
+            icon="lock"
+            title="Protected payment"
+            desc="Payment is held in escrow according to the marketplace's fulfilment and release policy."
+          />
+        </>
+      )}
+      {(step === "redirecting" || step === "verifying") && (
+        <div className="empty">
+          <div className="iconbox">
+            <span className="icon" style={{ animation: "foodieBar 1s infinite alternate" }} />
           </div>
-        )}
-      </div>
-    </div>
+          <h3>{step === "redirecting" ? "Opening Paystack…" : "Verifying payment…"}</h3>
+          <p>
+            {step === "redirecting"
+              ? "Complete your payment in the new window."
+              : "We're confirming your transaction. If you've completed payment, close the Paystack tab and we'll verify automatically."}
+          </p>
+        </div>
+      )}
+      {step === "success" && (
+        <div className="empty">
+          <div className="iconbox" style={{ color: "var(--green)" }}>
+            <svg viewBox="0 0 24 24" className="icon l"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </div>
+          <h3>Payment confirmed!</h3>
+          <p>Your order is now active. The vendor will start cooking shortly.</p>
+        </div>
+      )}
+      {step === "error" && <Notice amber icon="alert" title="Payment issue" desc={errorMsg} />}
+    </Modal>
   );
 }

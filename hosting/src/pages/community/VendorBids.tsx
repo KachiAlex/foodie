@@ -1,272 +1,135 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { ArrowLeft, Inbox, ChefHat } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Button } from "@/components/ui/button";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { PublicShell } from "@/components/redesign/shells";
+import { Btn, Empty, PageHead, SearchBox, Status } from "@/components/redesign/ui";
+import {
+  BidEditorModal,
+} from "@/components/redesign/modals";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { useCurrency } from "@/context/CurrencyContext";
-import { fetchMyBids } from "@/services/marketApi";
-import type { MyBid } from "@/services/marketApi";
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatMinutes(minutes: number) {
-  if (minutes < 60) return `${minutes} min`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h}h ${m}m` : `${h}h`;
-}
+import { fetchMyBids, fetchMarketRequests, updateBid, type MarketRequest, type MyBid } from "@/services/marketApi";
+import { useFmt } from "@/components/redesign/ui";
 
 export function VendorBids() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { showToast } = useToast();
-  const { symbol } = useCurrency();
+  const fmt = useFmt();
   const [bids, setBids] = useState<MyBid[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const [requests, setRequests] = useState<MarketRequest[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [editTarget, setEditTarget] = useState<{ request: MarketRequest; bid: MyBid } | null>(null);
 
   const load = useCallback(async () => {
-    if (!user) return;
-    setIsLoading(true);
+    setLoading(true);
     try {
-      const res = await fetchMyBids(statusFilter, debouncedSearch, page);
-      setBids(res.data);
-      setPagination(res.pagination);
+      const [b, r] = await Promise.all([fetchMyBids("", "", 1, 50), fetchMarketRequests()]);
+      setBids(b.data);
+      setRequests(r);
     } catch {
-      showToast("Failed to load your bids");
+      showToast("Could not load your proposals");
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [user, statusFilter, debouncedSearch, page, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  useEffect(() => {
-    const interval = setInterval(() => load(), 30_000);
-    return () => clearInterval(interval);
-  }, [load]);
+  const match = (...s: (string | null | undefined)[]) =>
+    s.filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase());
 
-  const statuses = useMemo(
-    () => Array.from(new Set(bids.map((b) => b.status))),
-    [bids]
-  );
+  const list = bids.filter((b) => match(b.request?.foodName, b.request?.id, b.id));
 
-  if (user?.role !== "vendor") {
+  if (!user || user.role !== "vendor") {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-        <section className="mx-auto max-w-7xl px-4 pt-28 pb-16 text-center">
-          <p className="text-gray-600">Only vendors can view this page.</p>
-          <Button className="mt-4" variant="outline" asChild>
-            <Link to="/community">Back to Community</Link>
-          </Button>
-        </section>
-      </div>
+      <PublicShell>
+        <Empty
+          icon="shield"
+          title="Vendor workspace required"
+          desc="Sign in as a vendor to manage your proposals."
+          action={
+            <Btn v="primary" onClick={() => navigate("/auth/sign-in")}>
+              Sign in
+            </Btn>
+          }
+        />
+      </PublicShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <section className="mx-auto max-w-7xl px-4 pt-28 pb-16 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">My Bids</h1>
-            <p className="mt-1 text-gray-600">
-              Track every bid you have placed on buyer requests.
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button variant="outline" asChild>
-              <Link to="/community/vendor-market">
-                <ArrowLeft className="mr-2 h-4 w-4" /> Vendor Market
-              </Link>
-            </Button>
-            <Button className="bg-orange-500 text-white hover:bg-orange-600" asChild>
-              <Link to="/community/buyer-market">Find requests</Link>
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by request or message..."
-            className="w-full max-w-md rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
-          />
-          <p className="text-xs text-gray-500">
-            Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
-          </p>
-        </div>
-
-        {statuses.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              onClick={() => { setStatusFilter(""); setPage(1); }}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                statusFilter === "" ? "bg-orange-500 text-white" : "bg-white text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              All
-            </button>
-            {statuses.map((s) => (
-              <button
-                key={s}
-                onClick={() => { setStatusFilter(s); setPage(1); }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
-                  statusFilter === s ? "bg-orange-500 text-white" : "bg-white text-gray-600 hover:bg-gray-100"
-                }`}
-              >
-                {s.replace("_", " ")}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {isLoading && (
-          <div className="mt-8 space-y-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-32 animate-pulse rounded-3xl bg-gray-200" />
-            ))}
-          </div>
-        )}
-
-        {!isLoading && bids.length === 0 && (
-          <div className="mt-12 rounded-3xl border border-dashed border-gray-300 bg-white p-12 text-center">
-            <Inbox className="mx-auto h-10 w-10 text-gray-300" />
-            <p className="mt-4 text-sm font-semibold text-gray-600">No bids found</p>
-            <p className="text-xs text-gray-400">
-              {statusFilter || debouncedSearch ? "Try adjusting your filters." : "Head to the buyer market to place your first bid."}
-            </p>
-            {!statusFilter && !debouncedSearch && (
-              <Button className="mt-4 bg-orange-500 text-white hover:bg-orange-600" asChild>
-                <Link to="/community/buyer-market">Browse requests</Link>
-              </Button>
-            )}
-          </div>
-        )}
-
-        <div className="mt-8 space-y-4">
-          {bids.map((bid) => (
-            <motion.div
-              key={bid.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="rounded-3xl bg-white p-5 shadow-sm sm:p-6"
-            >
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-bold text-gray-900">{bid.request.foodName}</h2>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                        bid.status === "selected"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : bid.status === "rejected"
-                          ? "bg-red-50 text-red-700"
-                          : bid.status === "active"
-                          ? "bg-orange-50 text-orange-700"
-                          : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {bid.status.replace("_", " ")}
-                    </span>
+    <PublicShell>
+      <PageHead
+        title="My proposals"
+        desc="Review your submitted bids and follow their progress."
+        actions={
+          <Btn v="primary" icon="search" onClick={() => navigate("/community/buyer-market")}>
+            Find requests
+          </Btn>
+        }
+      />
+      <div className="filters">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search proposals" />
+      </div>
+      {loading ? (
+        <Empty icon="file" title="Loading proposals…" />
+      ) : list.length === 0 ? (
+        <Empty
+          icon="requests"
+          title="No proposals yet"
+          desc="Submit a proposal on a customer request."
+          action={
+            <Btn v="primary" onClick={() => navigate("/community/buyer-market")}>
+              Find requests
+            </Btn>
+          }
+        />
+      ) : (
+        <div className="grid g2 m-one">
+          {list.map((bid) => {
+            const request = requests.find((r) => r.id === bid.requestId);
+            return (
+              <div className="panel stack" key={bid.id}>
+                <div className="row between">
+                  <h3>{bid.request?.foodName ?? "Meal request"}</h3>
+                  <Status s={bid.status} />
+                </div>
+                <p>{new Date(bid.createdAt).toLocaleDateString()}</p>
+                <div className="price" style={{ fontSize: 26 }}>
+                  {fmt(bid.bidAmount)}
+                </div>
+                <div className="row between tiny">
+                  <span>Prep: {bid.prepTimeMinutes} min</span>
+                  <span>Delivery: {bid.estimatedDeliveryTime || "—"}</span>
+                </div>
+                {bid.message ? <p>{bid.message}</p> : null}
+                {request ? (
+                  <div>
+                    <Btn v="outline" icon="edit" onClick={() => setEditTarget({ request, bid })}>
+                      Edit proposal
+                    </Btn>
                   </div>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Bid placed on {formatDate(bid.createdAt)}
-                  </p>
-                </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-2xl font-bold text-gray-900">
-                    {symbol}
-                    {Number(bid.bidAmount).toLocaleString()}
-                  </p>
-                  <p className="text-xs text-gray-500">Your bid</p>
-                </div>
+                ) : null}
               </div>
-
-              <div className="mt-4 grid gap-2 text-sm text-gray-600 sm:grid-cols-3">
-                <div>
-                  <span className="text-gray-400">Prep time</span>
-                  <p className="font-medium text-gray-900">{formatMinutes(bid.prepTimeMinutes)}</p>
-                </div>
-                <div>
-                  <span className="text-gray-400">ETA</span>
-                  <p className="font-medium text-gray-900">{bid.estimatedDeliveryTime}</p>
-                </div>
-                <div>
-                  <span className="text-gray-400">Request status</span>
-                  <p className="font-medium capitalize text-gray-900">{bid.request.status.replace("_", " ")}</p>
-                </div>
-              </div>
-
-              {bid.message && (
-                <p className="mt-4 rounded-2xl bg-gray-50 p-3 text-sm text-gray-600">
-                  {bid.message}
-                </p>
-              )}
-
-              <div className="mt-4 flex gap-2">
-                <Button variant="outline" asChild>
-                  <Link to="/community/buyer-market">
-                    <ChefHat className="mr-2 h-4 w-4" /> View request
-                  </Link>
-                </Button>
-              </div>
-            </motion.div>
-          ))}
+            );
+          })}
         </div>
-
-        {pagination.totalPages > 1 && (
-          <div className="mt-8 flex items-center justify-center gap-4">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-gray-600">
-              Page {pagination.page} of {pagination.totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= pagination.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        )}
-      </section>
-    </div>
+      )}
+      {editTarget ? (
+        <BidEditorModal
+          request={editTarget.request}
+          existing={editTarget.bid as never}
+          onClose={() => setEditTarget(null)}
+          onSave={async (values) => {
+            await updateBid(editTarget.bid.id, values);
+            showToast("Proposal updated");
+            load();
+          }}
+        />
+      ) : null}
+    </PublicShell>
   );
 }

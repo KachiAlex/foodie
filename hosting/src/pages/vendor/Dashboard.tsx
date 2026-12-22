@@ -1,321 +1,801 @@
-﻿import { motion } from "framer-motion";
-import { AlertTriangle, ClipboardList, Inbox, Leaf, LogOut, Settings, Sparkles, User } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { DashboardLayout } from "@/layouts/DashboardLayout";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AppShell, type WorkspaceNavItem } from "@/components/redesign/shells";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  BarChart,
+  Btn,
+  Empty,
+  Field,
+  Food,
+  Ic,
+  Kpi,
+  Modal,
+  Notice,
+  PageHead,
+  Panel,
+  Pill,
+  SearchBox,
+  SectionHead,
+  SelectField,
+  Status,
+  TablePanel,
+  TextArea,
+  TextLink,
+  useFmt,
+} from "@/components/redesign/ui";
+import { RequestCard, imgFor } from "@/components/redesign/cards";
+import { BidEditorModal, OrderDetailModal } from "@/components/redesign/modals";
+import { requestStateLabel, toRequestLike } from "@/pages/community/BuyerMarket";
 import { useApp } from "@/context/AppContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { toggleVendorOnline } from "@/services/vendorApi";
-import { VendorMetricsGrid } from "./components/VendorMetricsGrid";
-import { BidHealthChart } from "./components/BidHealthChart";
-import { KitchenReadinessCard } from "./components/KitchenReadinessCard";
-import { BidMarketplace } from "./components/BidMarketplace";
-import { MenuHighlights } from "./components/MenuHighlights";
-import { OrdersPipeline } from "./components/OrdersPipeline";
-import { BidRequestModal } from "./components/BidRequestModal";
-import { AddMenuItemModal } from "./components/AddMenuItemModal";
-import { VendorOfferInbox } from "./components/VendorOfferInbox";
+import {
+  fetchMarketRequests,
+  fetchMyBids,
+  placeBid,
+  updateBid,
+  type MarketRequest,
+  type MyBid,
+} from "@/services/marketApi";
+import { getOffers, updateOffer, type VendorMarketOffer } from "@/services/communityApi";
+import { toggleVendorOnline, uploadVendorDocument } from "@/services/vendorApi";
+import type { MenuItem, VendorOrderStage } from "@/types/domain";
 
-const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-type StatusColumn = "New" | "Cooking" | "Ready" | "Delivered";
+const PIPELINE_STAGES: VendorOrderStage["status"][] = ["New", "Cooking", "Ready", "Delivered"];
+const OFFER_STATUSES = ["All", "Pending", "Accepted", "Rejected", "Countered"];
 
-const SIDEBAR = {
-  title: "Vendor",
-  nav: [
-    { label: "Overview", to: "/dashboard/vendor", icon: <Sparkles className="h-4 w-4" /> },
-    { label: "Requests", to: "/dashboard/vendor?tab=requests", icon: <ClipboardList className="h-4 w-4" /> },
-    { label: "Offers", to: "/dashboard/vendor?tab=offers", icon: <Inbox className="h-4 w-4" /> },
-    { label: "Menu", to: "/dashboard/vendor?tab=menu", icon: <Leaf className="h-4 w-4" /> },
-    { label: "Settings", to: "/dashboard/vendor?tab=settings", icon: <Settings className="h-4 w-4" /> },
-  ],
+type EditingBid = {
+  id?: string;
+  bidAmount: number;
+  prepTimeMinutes: number;
+  estimatedDeliveryTime?: string;
+  message?: string | null;
 };
 
 export function VendorDashboard() {
-  const { vendorOpenRequests, vendorOrders, menuItems, vendorMetrics, addBid, changeVendorOrderStatus, addMenuItem, isLoading } = useApp();
-  const { user, signOut } = useAuth();
+  const { vendorOrders, menuItems, vendorMetrics, changeVendorOrderStatus, addMenuItem, refresh } = useApp();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const fmt = useFmt();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const activeTab = searchParams.get("tab") ?? "overview";
-  const isPendingVerification = user?.verificationStatus === "pending";
-  const [activeRequest, setActiveRequest] = useState<(typeof vendorOpenRequests)[number] | null>(null);
-  const [isSubmittingBid, setIsSubmittingBid] = useState(false);
-  const [bidSent, setBidSent] = useState(false);
-  const [promotingOrders, setPromotingOrders] = useState<Set<string>>(new Set());
-  const [showMenuModal, setShowMenuModal] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [togglingPause, setTogglingPause] = useState(false);
+  const activeTab = searchParams.get("tab") || "overview";
 
-  const promoteOrder = async (orderId: string, nextStatus: StatusColumn) => {
-    setPromotingOrders((prev) => new Set(prev).add(orderId));
+  const [requests, setRequests] = useState<MarketRequest[]>([]);
+  const [myBids, setMyBids] = useState<MyBid[]>([]);
+  const [offers, setOffers] = useState<VendorMarketOffer[]>([]);
+  const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [category, setCategory] = useState("All");
+  const [bidTarget, setBidTarget] = useState<MarketRequest | null>(null);
+  const [editBid, setEditBid] = useState<EditingBid | null>(null);
+
+
+  const [counterOffer, setCounterOffer] = useState<VendorMarketOffer | null>(null);
+  const [menuModal, setMenuModal] = useState<MenuItem | "new" | null>(null);
+  const [orderDetail, setOrderDetail] = useState<string | null>(null);
+  const [kycOpen, setKycOpen] = useState(false);
+  const [chartMode, setChartMode] = useState("7 days");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const verified = user?.verificationStatus === "verified";
+  const paused = isOnline === false;
+
+  const loadSideData = useCallback(async () => {
     try {
-      await changeVendorOrderStatus(orderId, nextStatus);
-    } finally {
-      setPromotingOrders((prev) => { const s = new Set(prev); s.delete(orderId); return s; });
+      const [r, b, o] = await Promise.all([
+        fetchMarketRequests(),
+        fetchMyBids("", "", 1, 50).catch(() => ({ data: [] as MyBid[], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } })),
+        getOffers().catch(() => [] as VendorMarketOffer[]),
+      ]);
+      setRequests(r);
+      setMyBids(b.data);
+      setOffers(o);
+    } catch {
+      /* partial data is fine */
     }
-  };
+  }, []);
 
-  const bidTrend = useMemo(() => {
-    const counts: Record<string, number> = {};
-    DAY_LABELS.forEach((d) => { counts[d] = 0; });
-    vendorOrders.forEach((order) => {
-      const day = order.createdAt ? DAY_LABELS[new Date(order.createdAt).getDay()] : DAY_LABELS[new Date().getDay()];
-      counts[day] = (counts[day] ?? 0) + 1;
+  useEffect(() => {
+    loadSideData();
+  }, [loadSideData]);
+
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q !== null) setQuery(q);
+  }, [searchParams]);
+
+  const match = (...s: (string | null | undefined)[]) =>
+    s.filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase());
+
+  const openRequests = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          match(r.foodName, r.deliveryAddress, r.category, r.instructions) &&
+          (category === "All" || r.category === category) &&
+          (statusFilter === "All" || requestStateLabel(r.status) === statusFilter)
+      ),
+    [requests, query, category, statusFilter]
+  );
+
+  const pendingOffers = offers.filter((o) => o.status === "pending");
+  const myBidForRequest = (r: MarketRequest) => r.bids?.find((b) => b.vendor?.id === user?.id || b.vendorId === user?.id) ?? null;
+
+  /* Revenue chart: real delivered orders per day */
+  const chartData = useMemo(() => {
+    const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const now = new Date();
+    if (chartMode === "7 days") {
+      const buckets = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now);
+        d.setDate(now.getDate() - (6 - i));
+        return { label: DAY[d.getDay()], key: d.toDateString(), value: 0 };
+      });
+      vendorOrders.forEach((o) => {
+        const k = new Date(o.createdAt).toDateString();
+        const b = buckets.find((x) => x.key === k);
+        if (b) b.value += 1;
+      });
+      return buckets;
+    }
+    const weeks = ["W1", "W2", "W3", "W4"];
+    const totals = [0, 0, 0, 0];
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - 28);
+    vendorOrders.forEach((o) => {
+      const d = new Date(o.createdAt);
+      if (d < cutoff) return;
+      totals[3 - Math.min(3, Math.floor((now.getTime() - d.getTime()) / 604800000))] += 1;
     });
-    const today = new Date().getDay();
-    return Array.from({ length: 7 }, (_, i) => {
-      const idx = (today - 6 + i + 7) % 7;
-      const label = DAY_LABELS[idx];
-      return { label, value: counts[label] ?? 0 };
-    });
-  }, [vendorOrders]);
+    return weeks.map((label, i) => ({ label, value: totals[i] }));
+  }, [vendorOrders, chartMode]);
 
-  const totalBidVolume = useMemo(() => vendorOrders.length, [vendorOrders]);
-  const deliveredOrders = useMemo(() => vendorOrders.filter((o) => o.status === "Delivered").length, [vendorOrders]);
-  const winRate = vendorOrders.length > 0 ? Math.round((deliveredOrders / vendorOrders.length) * 100) : 0;
-  const totalEarned = useMemo(() => vendorMetrics.find((m) => m.label === "Total Earned")?.value ?? "0", [vendorMetrics]);
+  const readiness = [
+    { label: "Identity and kitchen verified", done: verified },
+    { label: "At least one menu item available", done: menuItems.length > 0 },
+    { label: "First order fulfilled", done: vendorOrders.some((o) => o.status === "Delivered") },
+  ];
+  const readyCount = readiness.filter((r) => r.done).length;
 
-  const checklistItems = useMemo(() => [
-    { label: "Menu items added", detail: `${menuItems.length} items on your menu`, complete: menuItems.length > 0 },
-    { label: "Profile verified", detail: user?.verificationStatus === "verified" ? "Your account is verified" : "Pending admin review", complete: user?.verificationStatus === "verified" },
-    { label: "Orders fulfilled", detail: `${deliveredOrders} orders delivered so far`, complete: deliveredOrders > 0 },
-  ], [menuItems.length, user?.verificationStatus, deliveredOrders]);
-
-  const completedChecklist = checklistItems.filter((item) => item.complete).length;
-  const checklistProgress = checklistItems.length > 0 ? Math.round((completedChecklist / checklistItems.length) * 100) : 0;
-
-  const openRequestModal = (request: (typeof vendorOpenRequests)[number]) => {
-    setActiveRequest(request);
-    setBidSent(false);
-    setIsSubmittingBid(false);
-  };
-
-  const closeRequestModal = () => {
-    setActiveRequest(null);
-    setBidSent(false);
-    setIsSubmittingBid(false);
+  const guardAction = () => {
+    if (!verified) {
+      showToast("Kitchen verification is pending — you can act once your documents are approved.");
+      return false;
+    }
+    if (paused) {
+      showToast("Resume kitchen orders before taking this action.");
+      return false;
+    }
+    return true;
   };
 
   const handleTogglePause = async () => {
-    if (togglingPause) return;
-    setTogglingPause(true);
+    if (!verified) {
+      showToast("Kitchen verification is pending");
+      return;
+    }
     try {
-      const newState = await toggleVendorOnline();
-      setIsPaused(!newState);
-      showToast(newState ? "Kitchen is now online — accepting orders." : "Kitchen paused — you won't receive new orders.");
+      const next = await toggleVendorOnline();
+      setIsOnline(next);
+      showToast(next ? "Kitchen accepting orders" : "Kitchen paused");
     } catch {
-      showToast("Failed to toggle kitchen status");
-    } finally {
-      setTogglingPause(false);
+      showToast("Could not update kitchen availability");
     }
   };
 
-  const handleSubmitBid = async (values: { bidAmount: string; notes: string }) => {
-    if (!activeRequest || isSubmittingBid || bidSent) return;
-    setIsSubmittingBid(true);
-    try {
-      const price = parseInt(values.bidAmount.replace(/[^0-9]/g, ""), 10) || 0;
-      const eta = values.notes.trim() || "Ready in 2 hours";
-      await addBid({
-        requestId: activeRequest.id,
-        chef: user?.name ?? "Chef",
-        price,
-        eta,
-        confidence: 90,
-      });
-      setBidSent(true);
-    } catch {
-      // error handled by context
-    } finally {
-      setIsSubmittingBid(false);
-    }
-  };
+  const nav: WorkspaceNavItem[] = [
+    { label: "Overview", to: "/dashboard/vendor", icon: "home" },
+    { label: "Food requests", to: "/dashboard/vendor?tab=requests", icon: "requests" },
+    { label: "My bids", to: "/dashboard/vendor?tab=bids", icon: "file" },
+    { label: "Dish offers", to: "/dashboard/vendor?tab=offers", icon: "mail", badge: pendingOffers.length || undefined },
+    { label: "Kitchen orders", to: "/dashboard/vendor?tab=orders", icon: "orders" },
+    { label: "Menu", to: "/dashboard/vendor?tab=menu", icon: "fork" },
+    { label: "Settings", to: "/dashboard/vendor?tab=settings", icon: "settings" },
+  ];
 
-  if (isLoading) {
-    return (
-      <DashboardLayout sidebar={SIDEBAR} title="Chef Command Hub">
-        <section className="space-y-8">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-3xl" />)}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Skeleton className="h-64 w-full rounded-3xl" />
-            <Skeleton className="h-64 w-full rounded-3xl" />
-          </div>
-          <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-            <Skeleton className="h-72 w-full rounded-3xl" />
-            <Skeleton className="h-72 w-full rounded-3xl" />
-          </div>
-          <Skeleton className="h-56 w-full rounded-3xl" />
-        </section>
-      </DashboardLayout>
-    );
-  }
+  const activeLabel = nav.find((n) => n.to === `/dashboard/vendor${activeTab === "overview" ? "" : `?tab=${activeTab}`}`)?.label ?? "Overview";
+
+  /* ── Order pipeline (kanban) ── */
+  const pipeline = (
+    <div className="kanban">
+      {PIPELINE_STAGES.map((stage, i) => {
+        const lane = vendorOrders.filter((o) => o.status === stage);
+        return (
+          <section className="lane" key={stage}>
+            <div className="lanehead">
+              <span>{stage}</span>
+              <Pill label={lane.length} />
+            </div>
+            {lane.length === 0 ? (
+              <p className="tiny" style={{ textAlign: "center", marginTop: 16 }}>No orders</p>
+            ) : (
+              lane.map((o) => (
+                <div className="ticket" key={o.id}>
+                  <small>{o.id.slice(0, 8)}</small>
+                  <strong>{o.items}</strong>
+                  <p className="tiny">
+                    {o.customer} · {new Date(o.createdAt).toLocaleDateString()}
+                  </p>
+                  {i < PIPELINE_STAGES.length - 1 ? (
+                    <Btn
+                      v="outline"
+                      full
+                      sm
+                      icon="arrow"
+                      disabled={busyId === o.id}
+                      onClick={async () => {
+                        setBusyId(o.id);
+                        try {
+                          await changeVendorOrderStatus(o.id, PIPELINE_STAGES[i + 1]);
+                        } catch {
+                          showToast("Could not update this order");
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                    >
+                      Move to {PIPELINE_STAGES[i + 1]}
+                    </Btn>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <DashboardLayout
-      sidebar={SIDEBAR}
-      title="Chef Command Hub"
-      actions={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={handleTogglePause}
-            disabled={togglingPause || isPendingVerification}
-            title={isPendingVerification ? "Verification required to go online" : undefined}
-          >
-            {isPaused ? "Resume Orders" : "Pause Orders"}
-          </Button>
-          <Button className="bg-orange-500 text-white" onClick={() => setShowMenuModal(true)}>
-            Add Menu Item
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white hover:bg-orange-600 transition-colors">
-                {user?.name?.charAt(0).toUpperCase() ?? "V"}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel className="font-normal">
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold">{user?.name ?? "Vendor"}</span>
-                  <span className="text-xs text-gray-500">{user?.email ?? ""}</span>
-                </div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => navigate("/dashboard/vendor?tab=settings")}>
-                <User className="mr-2 h-4 w-4" />
-                Profile
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  signOut();
-                  navigate("/sign-in");
-                }}
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                Log out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      }
-    >
-      <section className="space-y-6">
-        {isPendingVerification && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-start gap-4 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 to-orange-500/10 px-5 py-4 shadow-sm"
-          >
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20">
-              <AlertTriangle className="h-5 w-5 text-amber-400" />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-bold text-amber-300">Account pending verification</p>
-              <p className="mt-0.5 text-sm text-amber-400/80">
-                An admin is reviewing your kitchen documents. You can browse open requests but cannot place bids or add menu items until verified.
-              </p>
-            </div>
-            <Link
-              to="/dashboard/vendor?tab=settings"
-              className="shrink-0 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 transition-colors"
-            >
-              View status
-            </Link>
-          </motion.div>
-        )}
-
-        {activeTab === "requests" && (
-          <BidMarketplace requests={vendorOpenRequests} onOpenRequest={openRequestModal} />
-        )}
-
-        {activeTab === "offers" && (
-          <VendorOfferInbox />
-        )}
-
-        {activeTab === "menu" && (
-          <MenuHighlights items={menuItems} />
-        )}
-
-        {activeTab === "settings" && (
-          <div className="rounded-2xl bg-[#1a1d27] border border-white/8 p-6 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Settings</p>
-            <h2 className="mt-1 text-2xl font-bold text-white">Account &amp; Kitchen</h2>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {[
-                { label: "Display name", value: user?.name ?? "—" },
-                { label: "Email", value: user?.email ?? "—" },
-              ].map((field) => (
-                <div key={field.label} className="rounded-2xl border border-white/8 bg-white/5 p-5">
-                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">{field.label}</p>
-                  <p className="mt-2 text-base font-semibold text-white truncate">{field.value}</p>
+    <AppShell role="vendor" nav={nav} activeLabel={activeLabel}>
+      {activeTab === "overview" && (
+        <>
+          <PageHead
+            title="Kitchen overview"
+            desc="Manage your orders, respond to customer requests and track your earnings."
+            actions={
+              <>
+                <Btn v="outline" icon={paused ? "check" : "clock"} onClick={handleTogglePause}>
+                  {paused ? "Resume orders" : "Pause orders"}
+                </Btn>
+                <Btn v="primary" icon="plus" onClick={() => (verified ? setMenuModal("new") : showToast("Kitchen verification is pending"))}>
+                  Add menu item
+                </Btn>
+              </>
+            }
+          />
+          <Notice
+            amber={!verified || paused}
+            icon={paused ? "clock" : "shield"}
+            title={!verified ? "Kitchen verification pending" : paused ? "Your kitchen is paused" : "Your kitchen is verified and accepting orders"}
+            desc={
+              !verified
+                ? "You cannot add menu items or submit bids until your documents are approved."
+                : paused
+                  ? "Resume orders when your kitchen is ready."
+                  : "Your profile is ready to receive requests and meal offers."
+            }
+          />
+          <div className="grid g4 sectiongap">
+            {vendorMetrics.slice(0, 2).map((m) => (
+              <Kpi key={m.label} label={m.label} value={m.value} sub={m.change !== "0%" ? m.change : "Wallet"} icon="wallet" />
+            ))}
+            <Kpi label="Active orders" value={vendorOrders.filter((o) => o.status !== "Delivered").length} sub="Needs fulfilment" icon="orders" />
+            <Kpi label="Pending offers" value={pendingOffers.length} sub="Awaiting your response" icon="mail" />
+          </div>
+          <div className="split sectiongap">
+            <BarChart
+              title="Kitchen activity"
+              amount={`${chartData.reduce((s, d) => s + d.value, 0)} orders`}
+              values={chartData.map((d) => d.value)}
+              labels={chartData.map((d) => d.label)}
+              period={chartMode}
+              onPeriod={setChartMode}
+              note="Orders received in the selected period"
+            />
+            <div className="panel stack">
+              <div className="row between">
+                <h3>Kitchen readiness</h3>
+                {verified ? <Pill label="Verified" color="green" /> : <Pill label="Pending" color="amber" />}
+              </div>
+              <div className="price" style={{ fontSize: 31 }}>
+                {readyCount}/3
+              </div>
+              <div className="track">
+                <span style={{ width: `${(readyCount / 3) * 100}%` }} />
+              </div>
+              {readiness.map((r) => (
+                <div className="row" key={r.label}>
+                  <span style={{ color: r.done ? "var(--green)" : "var(--muted)" }}>
+                    <Ic n="check" />
+                  </span>
+                  {r.label}
                 </div>
               ))}
-              <div className={`rounded-2xl border p-5 flex items-center gap-3 col-span-full sm:col-span-1 lg:col-span-1 ${
-                user?.verificationStatus === "verified" ? "border-emerald-500/30 bg-emerald-500/10" : "border-amber-500/30 bg-amber-500/10"
-              }`}>
-                <div className={`h-3 w-3 rounded-full flex-shrink-0 ${user?.verificationStatus === "verified" ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`} />
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Verification</p>
-                  <p className={`mt-1 text-sm font-bold ${user?.verificationStatus === "verified" ? "text-emerald-400" : "text-amber-400"}`}>
-                    {user?.verificationStatus === "verified" ? "Verified ✓" : "Pending review"}
-                  </p>
-                </div>
-              </div>
+              <Btn v="outline" full onClick={() => navigate("/dashboard/vendor?tab=settings")}>
+                Manage kitchen settings
+              </Btn>
             </div>
           </div>
-        )}
-
-        {activeTab === "overview" && <>
-          <VendorMetricsGrid metrics={vendorMetrics} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BidHealthChart
-              bidTrend={bidTrend}
-              totalBidVolume={totalBidVolume}
-              winRate={winRate}
-              totalEarned={totalEarned}
-              deliveredOrders={deliveredOrders}
-            />
-            <KitchenReadinessCard checklistItems={checklistItems} checklistProgress={checklistProgress} />
+          <div className="sectiongap-lg">
+            <SectionHead title="Kitchen order pipeline" desc="Update each order as your kitchen progresses." action={<TextLink onClick={() => navigate("/dashboard/vendor?tab=orders")}>All orders →</TextLink>} />
+            {pipeline}
           </div>
-          <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-            <BidMarketplace requests={vendorOpenRequests} onOpenRequest={openRequestModal} />
-            <MenuHighlights items={menuItems} compact onAddMenuItem={() => setShowMenuModal(true)} />
+          <div className="sectiongap-lg">
+            <SectionHead title="New food requests" desc="Opportunities that fit your kitchen." action={<TextLink onClick={() => navigate("/dashboard/vendor?tab=requests")}>View all requests →</TextLink>} />
+            <div className="grid g2 m-one">
+              {requests
+                .filter((r) => ["open", "bidding"].includes(r.status))
+                .slice(0, 2)
+                .map((r) => (
+                  <RequestCard key={r.id} r={toRequestLike(r)} cta="vendor" onCta={() => guardAction() && (setEditBid(myBidForRequest(r)), setBidTarget(r))} />
+                ))}
+            </div>
           </div>
-          <OrdersPipeline orders={vendorOrders} promotingOrders={promotingOrders} onPromote={promoteOrder} />
-        </>}
-      </section>
-      {activeRequest && (
-        <BidRequestModal
-          request={activeRequest}
-          onClose={closeRequestModal}
-          isSubmitting={isSubmittingBid}
-          onSubmit={handleSubmitBid}
-          bidSent={bidSent}
-        />
+        </>
       )}
-      {showMenuModal && (
-        <AddMenuItemModal
-          onClose={() => setShowMenuModal(false)}
-          onSubmit={async (payload: import("@/services/vendorApi").AddMenuItemPayload) => {
-            await addMenuItem(payload);
-            setShowMenuModal(false);
+
+      {activeTab === "requests" && (
+        <>
+          <PageHead title="Find meal requests" desc="Find opportunities that fit your kitchen and submit a competitive proposal." />
+          <div className="filters">
+            <SearchBox value={query} onChange={setQuery} placeholder="Search meal requests" />
+            <select className="select" aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              {["All", "Collecting bids", "In progress", "Fulfilled"].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div className="market-cats">
+            {["All", ...Array.from(new Set(requests.map((r) => r.category)))].map((c) => (
+              <button key={c} type="button" className={`cat ${category === c ? "active" : ""}`} onClick={() => setCategory(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="grid g2 m-one">
+            {openRequests.length ? (
+              openRequests.map((r) => (
+                <RequestCard key={r.id} r={toRequestLike(r)} cta="vendor" onCta={() => guardAction() && (setEditBid(myBidForRequest(r)), setBidTarget(r))} />
+              ))
+            ) : (
+              <Empty icon="search" title="No requests found" desc="Try a different filter." />
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === "bids" && (
+        <>
+          <PageHead
+            title="My proposals"
+            desc="Review your submitted bids and follow their progress."
+            actions={
+              <Btn v="primary" icon="search" onClick={() => navigate("/dashboard/vendor?tab=requests")}>
+                Find requests
+              </Btn>
+            }
+          />
+          <div className="filters">
+            <SearchBox value={query} onChange={setQuery} placeholder="Search proposals" />
+          </div>
+          <div className="grid g2 m-one">
+            {myBids.filter((b) => match(b.request?.foodName, b.request?.id)).length === 0 ? (
+              <Empty icon="requests" title="No proposals yet" desc="Submit a proposal on a customer request." />
+            ) : (
+              myBids
+                .filter((b) => match(b.request?.foodName, b.request?.id))
+                .map((bid) => {
+                  const request = requests.find((r) => r.id === bid.requestId);
+                  return (
+                    <div className="panel stack" key={bid.id}>
+                      <div className="row between">
+                        <h3>{bid.request?.foodName ?? "Meal request"}</h3>
+                        <Status s={bid.status} />
+                      </div>
+                      <div className="price" style={{ fontSize: 26 }}>{fmt(bid.bidAmount)}</div>
+                      <div className="row between tiny">
+                        <span>Prep: {bid.prepTimeMinutes} min</span>
+                        <span>Delivery: {bid.estimatedDeliveryTime || "—"}</span>
+                      </div>
+                      {bid.message ? <p>{bid.message}</p> : null}
+                      {request ? (
+                        <div>
+                          <Btn v="outline" icon="edit" onClick={() => guardAction() && (setEditBid(bid), setBidTarget(request))}>
+                            Edit proposal
+                          </Btn>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === "offers" && (
+        <>
+          <PageHead title="Dish offers" desc="Respond to custom dish requests from customers." />
+          <div className="filters">
+            <SearchBox value={query} onChange={setQuery} placeholder="Search offers" />
+            <select className="select" aria-label="Offer status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              {OFFER_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid g2 m-one">
+            {offers.filter((o) => match(o.menuItem?.name, o.buyer?.name) && (statusFilter === "All" || o.status === statusFilter.toLowerCase())).length === 0 ? (
+              <Empty icon="mail" title="No offers yet" desc="Custom dish offers from customers will appear here." />
+            ) : (
+              offers
+                .filter((o) => match(o.menuItem?.name, o.buyer?.name) && (statusFilter === "All" || o.status === statusFilter.toLowerCase()))
+                .map((o) => (
+                  <div className="panel stack" key={o.id}>
+                    <div className="row between">
+                      <h3>{o.menuItem?.name ?? "Custom dish"}</h3>
+                      <Status s={o.status} />
+                    </div>
+                    <p>
+                      {o.buyer?.name ?? "Customer"} · {o.quantity} × {o.servings ?? 1} servings
+                    </p>
+                    <div className="price" style={{ fontSize: 26 }}>{fmt(o.proposedPrice)}</div>
+                    {o.deliveryDate ? (
+                      <div className="row tiny">
+                        <Ic n="clock" c="s" />
+                        {new Date(o.deliveryDate).toLocaleString()}
+                      </div>
+                    ) : null}
+                    {o.note ? <p>{o.note}</p> : null}
+                    {o.status === "pending" ? (
+                      <div className="row wrap">
+                        <Btn v="primary" sm disabled={!guardAction() || busyId === o.id} onClick={() => void handleOffer(o.id, "accepted")}>Accept</Btn>
+                        <Btn v="outline" sm onClick={() => setCounterOffer(o)}>Counter</Btn>
+                        <Btn v="danger" sm disabled={busyId === o.id} onClick={() => void handleOffer(o.id, "rejected")}>Decline</Btn>
+                      </div>
+                    ) : null}
+                  </div>
+                ))
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === "orders" && (
+        <>
+          <PageHead title="Kitchen orders" desc="Manage meal preparation, dispatch and delivery." />
+          {pipeline}
+          <div className="sectiongap-lg">
+            <div className="filters">
+              <SearchBox value={query} onChange={setQuery} placeholder="Search orders" />
+              <select className="select" aria-label="Order status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                {["All", ...PIPELINE_STAGES].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <TablePanel
+              title="Order history"
+              sub={`${vendorOrders.filter((o) => match(o.items, o.customer, o.id) && (statusFilter === "All" || o.status === statusFilter)).length} orders`}
+              columns={["Order", "Customer", "Date", "Status", "Action"]}
+              empty={vendorOrders.filter((o) => match(o.items, o.customer, o.id) && (statusFilter === "All" || o.status === statusFilter)).length ? undefined : "No matching orders."}
+            >
+              {vendorOrders
+                .filter((o) => match(o.items, o.customer, o.id) && (statusFilter === "All" || o.status === statusFilter))
+                .map((o) => (
+                  <tr key={o.id}>
+                    <td data-label="Order">
+                      <div className="row">
+                        <Food img={imgFor(o.id)} className="thumb" />
+                        <div>
+                          <strong className="truncate">{o.items}</strong>
+                          <small>{o.id.slice(0, 8)}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="Customer">{o.customer}</td>
+                    <td data-label="Date">{new Date(o.createdAt).toLocaleDateString()}</td>
+                    <td data-label="Status"><Status s={o.status} /></td>
+                    <td data-label="Action">
+                      <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                    </td>
+                  </tr>
+                ))}
+            </TablePanel>
+          </div>
+        </>
+      )}
+
+      {activeTab === "menu" && (
+        <>
+          <PageHead
+            title="Kitchen menu"
+            desc="Manage what customers can request from your kitchen."
+            actions={
+              <Btn v="primary" icon="plus" onClick={() => (verified ? setMenuModal("new") : showToast("Kitchen verification is pending"))}>
+                Add menu item
+              </Btn>
+            }
+          />
+          <div className="filters">
+            <SearchBox value={query} onChange={setQuery} placeholder="Search menu items" />
+          </div>
+          <div className="grid g3 m-one">
+            {menuItems.filter((m) => match(m.name, m.tags.join(" "))).length === 0 ? (
+              <Empty icon="fork" title="No menu items" desc="Add your first dish so customers can request it." />
+            ) : (
+              menuItems
+                .filter((m) => match(m.name, m.tags.join(" ")))
+                .map((m) => (
+                  <div className="foodcard" key={m.id}>
+                    <Food img={imgFor(m.id)} />
+                    <div className="info">
+                      <div className="row between">
+                        <h3>{m.name}</h3>
+                        <Status s={m.availability} />
+                      </div>
+                      <p>{m.tags.join(" · ")}</p>
+                      <div className="row between cardfoot">
+                        <strong className="price">{m.price}</strong>
+                        <Btn v="outline" sm icon="edit" onClick={() => setMenuModal(m)}>Edit</Btn>
+                      </div>
+                    </div>
+                  </div>
+                ))
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === "settings" && (
+        <>
+          <PageHead title="Kitchen settings" desc="Manage your profile, verification and availability." />
+          <div className="split">
+            <Panel className="stack">
+              <h2>Account information</h2>
+              <Field label="Display name" defaultValue={user?.name ?? ""} />
+              <Field label="Email" type="email" defaultValue={user?.email ?? ""} />
+              <Btn
+                v="primary"
+                onClick={() => showToast("Profile updates are saved through your account service — contact support to change account details.")}
+              >
+                Save changes
+              </Btn>
+            </Panel>
+            <Panel className="stack">
+              <h2>Verification</h2>
+              <Notice
+                amber={!verified}
+                icon="shield"
+                title={verified ? "Verified kitchen" : "Verification pending"}
+                desc={verified ? "Your submitted verification dossier has been approved." : "Your dossier is awaiting review."}
+              />
+              <div className="sep" />
+              <h3>Order availability</h3>
+              <p>{paused ? "Your kitchen is paused." : "Your kitchen is accepting new orders."}</p>
+              <Btn v="outline" onClick={handleTogglePause} disabled={!verified}>
+                {paused ? "Resume orders" : "Pause orders"}
+              </Btn>
+              <Btn v="outline" icon="shield" onClick={() => setKycOpen(true)}>
+                Submit verification documents
+              </Btn>
+            </Panel>
+          </div>
+        </>
+      )}
+
+      {/* ── Modals ── */}
+      {bidTarget ? (
+        <BidEditorModal
+          request={bidTarget}
+          existing={editBid}
+          onClose={() => {
+            setBidTarget(null);
+            setEditBid(null);
+          }}
+          onSave={async (values) => {
+            if (editBid?.id) {
+              await updateBid(editBid.id, values);
+              showToast("Proposal updated");
+            } else {
+              await placeBid({ requestId: bidTarget.id, ...values });
+              showToast("Proposal submitted");
+            }
+            loadSideData();
+            refresh();
           }}
         />
-      )}
-    </DashboardLayout>
+      ) : null}
+
+      {counterOffer ? (
+        <Modal
+          open
+          onClose={() => setCounterOffer(null)}
+          title="Counter dish offer"
+          footer={
+            <Btn
+              v="primary"
+              onClick={async () => {
+                const priceEl = document.getElementById("counterPrice") as HTMLInputElement | null;
+                const msgEl = document.getElementById("counterMsg") as HTMLTextAreaElement | null;
+                const price = Number(priceEl?.value);
+                if (!price || price <= 0) return showToast("Enter a positive amount");
+                try {
+                  await updateOffer(counterOffer.id, { status: "countered", proposedPrice: price, note: msgEl?.value ?? "" });
+                  showToast("Counter offer sent");
+                  setCounterOffer(null);
+                  loadSideData();
+                } catch {
+                  showToast("Could not send counter offer");
+                }
+              }}
+            >
+              Send counter
+            </Btn>
+          }
+        >
+          <Field id="counterPrice" label="Counter amount" type="number" min={1} defaultValue={counterOffer.proposedPrice} />
+          <TextArea id="counterMsg" label="Message" placeholder="Explain the adjustment" />
+        </Modal>
+      ) : null}
+
+      {menuModal ? (
+        <MenuItemModal
+          item={menuModal === "new" ? null : menuModal}
+          onClose={() => setMenuModal(null)}
+          onSave={async (payload) => {
+            await addMenuItem(payload);
+            setMenuModal(null);
+          }}
+        />
+      ) : null}
+
+      {orderDetail ? (
+        (() => {
+          const o = vendorOrders.find((x) => x.id === orderDetail);
+          return o ? (
+            <OrderDetailModal
+              order={{ id: o.id, chef: user?.name ?? "Your kitchen", dishes: o.items, amount: 0, eta: new Date(o.createdAt).toLocaleString(), status: o.status, buyer: o.customer }}
+              isBuyer={false}
+              onClose={() => setOrderDetail(null)}
+            />
+          ) : null;
+        })()
+      ) : null}
+
+      {kycOpen ? <KycModal onClose={() => setKycOpen(false)} /> : null}
+    </AppShell>
+  );
+
+  async function handleOffer(offerId: string, status: "accepted" | "rejected") {
+    setBusyId(offerId);
+    try {
+      await updateOffer(offerId, { status });
+      showToast(`Offer ${status}`);
+      loadSideData();
+    } catch {
+      showToast("Could not update this offer");
+    } finally {
+      setBusyId(null);
+    }
+  }
+}
+
+/* ── Menu item editor ──────────────────────────────────────────────────── */
+
+function MenuItemModal({
+  item,
+  onClose,
+  onSave,
+}: {
+  item: MenuItem | null;
+  onClose: () => void;
+  onSave: (payload: { name: string; price: string; availability: string; tags: string[] }) => Promise<void>;
+}) {
+  const { showToast } = useToast();
+  const [name, setName] = useState(item?.name ?? "");
+  const [price, setPrice] = useState(item?.price.replace(/[^0-9.]/g, "") ?? "");
+  const [category, setCategory] = useState(item?.tags[0] ?? "Rice & grains");
+  const [availability, setAvailability] = useState(item?.availability ?? "Available");
+  const [submitting, setSubmitting] = useState(false);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={item ? "Edit menu item" : "Add menu item"}
+      footer={
+        <Btn
+          v="primary"
+          disabled={submitting}
+          onClick={async () => {
+            if (!name.trim() || Number(price) <= 0) return showToast("Provide a dish name and valid price");
+            setSubmitting(true);
+            try {
+              await onSave({ name: name.trim(), price, availability, tags: [category] });
+              onClose();
+            } catch {
+              showToast("Could not save menu item");
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          Save menu item
+        </Btn>
+      }
+    >
+      <Field label="Dish name" placeholder="e.g. Nigerian party jollof" value={name} onChange={(e) => setName(e.target.value)} />
+      <Field label="Price (₦)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
+      <SelectField label="Category" options={["Rice & grains", "Soups & swallows", "Grills", "Snacks & bites", "Other"]} value={category} onChange={(e) => setCategory(e.target.value)} />
+      <SelectField label="Availability" options={["Available", "Unavailable"]} value={availability} onChange={(e) => setAvailability(e.target.value)} />
+    </Modal>
+  );
+}
+
+/* ── Kitchen verification (KYC) ────────────────────────────────────────── */
+
+function KycModal({ onClose }: { onClose: () => void }) {
+  const { showToast } = useToast();
+  const [form, setForm] = useState({ kitchen: "", addr: "", city: "Lagos", state: "Lagos", landmark: "" });
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [idDoc, setIdDoc] = useState<File | null>(null);
+  const [bill, setBill] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async () => {
+    if (!form.kitchen.trim() || !form.addr.trim() || !form.city.trim() || !form.state.trim()) {
+      return showToast("Complete kitchen and address details");
+    }
+    if (!photos.length || !idDoc || !bill) return showToast("Select all required verification documents");
+    if (photos.length > 6) return showToast("Choose no more than six kitchen media files");
+    setSubmitting(true);
+    try {
+      const uploads: Promise<unknown>[] = photos.map((f, i) => uploadVendorDocument(`kitchen_media_${i + 1}`, f));
+      uploads.push(uploadVendorDocument("id_card", idDoc), uploadVendorDocument("utility_bill", bill));
+      await Promise.all(uploads);
+      showToast("Verification submitted for review.");
+      onClose();
+    } catch {
+      showToast("Could not upload documents. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Verify your kitchen"
+      footer={
+        <Btn v="primary" disabled={submitting} onClick={submit}>
+          {submitting ? "Uploading…" : "Submit for review"}
+        </Btn>
+      }
+    >
+      <Field label="Kitchen name" placeholder="Your business name" value={form.kitchen} onChange={(e) => setForm({ ...form, kitchen: e.target.value })} />
+      <Field label="Street address" placeholder="Kitchen address" value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
+      <div className="grid g2">
+        <Field label="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        <Field label="State" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+      </div>
+      <Field label="Landmark" placeholder="Nearby landmark" value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} />
+      <div className="field">
+        <label htmlFor="kyc-photos">Kitchen photographs (up to 6 files)</label>
+        <input id="kyc-photos" className="input" type="file" accept="image/*,video/*" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
+      </div>
+      <div className="field">
+        <label htmlFor="kyc-id">Identity document</label>
+        <input id="kyc-id" className="input" type="file" accept="image/*,.pdf" onChange={(e) => setIdDoc(e.target.files?.[0] ?? null)} />
+      </div>
+      <div className="field">
+        <label htmlFor="kyc-bill">Utility bill / proof of address</label>
+        <input id="kyc-bill" className="input" type="file" accept="image/*,.pdf" onChange={(e) => setBill(e.target.files?.[0] ?? null)} />
+      </div>
+      <Notice icon="lock" title="Private verification" desc="Files are uploaded securely and reviewed by the operations team." />
+    </Modal>
   );
 }

@@ -14,6 +14,7 @@ export interface VendorVerificationPayload {
   city?: string | null;
   state?: string | null;
   landmark: string;
+  kitchenName?: string;
   kitchenMediaCount: number;
   idCardProvided: boolean;
   utilityBillProvided: boolean;

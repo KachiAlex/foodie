@@ -1,593 +1,409 @@
-import { useEffect, useState, useCallback } from "react";
-import { useParams, Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { PublicShell } from "@/components/redesign/shells";
 import {
-  Users, MapPin, Plus, ArrowLeft, Clock, Users2,
-  X, UtensilsCrossed,
-} from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Button } from "@/components/ui/button";
+  Avatar,
+  Btn,
+  Crumb,
+  Empty,
+  Fee,
+  Field,
+  Food,
+  IconBox,
+  Ic,
+  Modal,
+  Notice,
+  PageHead,
+  Panel,
+  Pill,
+  SelectField,
+  TextLink,
+  Track,
+  useFmt,
+} from "@/components/redesign/ui";
+import { imgFor } from "@/components/redesign/cards";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { useCurrency } from "@/context/CurrencyContext";
 import {
-  listCircles, getCircle, joinCircle, leaveCircle,
-  createCircle, createGroupOrder, joinGroupOrder,
-  type FoodCircle, type GroupOrder,
+  createCircle,
+  createGroupOrder,
+  getCircle,
+  joinCircle,
+  joinGroupOrder,
+  leaveCircle,
+  listCircles,
+  type FoodCircle,
+  type GroupOrder,
 } from "@/services/foodCircleApi";
-import { getVendorMarket, type CommunityVendor } from "@/services/communityApi";
+import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
 
 export function FoodCircles() {
-  const { id: circleId } = useParams();
+  const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { symbol } = useCurrency();
+  const fmt = useFmt();
 
   const [circles, setCircles] = useState<FoodCircle[]>([]);
-  const [activeCircle, setActiveCircle] = useState<FoodCircle | null>(null);
-  const [groupOrders, setGroupOrders] = useState<GroupOrder[]>([]);
+  const [circle, setCircle] = useState<FoodCircle | null>(null);
   const [vendors, setVendors] = useState<CommunityVendor[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showCreateCircle, setShowCreateCircle] = useState(false);
-  const [showCreateGroupOrder, setShowCreateGroupOrder] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showGroup, setShowGroup] = useState(false);
+  const [joinOrder, setJoinOrder] = useState<GroupOrder | null>(null);
+  const [servings, setServings] = useState(1);
 
-  // Create circle form state
-  const [circleForm, setCircleForm] = useState({
-    name: "", neighborhood: "", city: "", state: "",
-  });
-
-  // Create group order form state
-  const [groupOrderForm, setGroupOrderForm] = useState({
-    vendorId: "", foodName: "", cuisine: "",
-    targetServings: 5, pricePerServing: 0,
-    totalDeliveryFee: 500, deliveryWindow: "",
-    deliveryAddress: "",
-  });
-
-  // Join group order state
-  const [joiningOrderId, setJoiningOrderId] = useState<string | null>(null);
-  const [joinServings, setJoinServings] = useState(1);
-
-  const loadCircles = useCallback(async () => {
-    if (!user) { setIsLoading(false); return; }
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await listCircles();
-      setCircles(data);
+      if (id) {
+        setCircle(await getCircle(id));
+      } else {
+        setCircles(await listCircles());
+      }
     } catch {
-      showToast("Failed to load circles");
+      showToast("Could not load circles");
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [user, showToast]);
+  }, [id, showToast]);
 
-  const loadCircleDetails = useCallback(async (cid: string) => {
+  useEffect(() => {
+    load();
+    fetchCommunityVendors().then(setVendors).catch(() => {});
+  }, [load]);
+
+  const toggleMembership = async (c: FoodCircle) => {
+    if (!user) return navigate("/auth/sign-in");
     try {
-      const circle = await getCircle(cid);
-      setActiveCircle(circle);
-      setGroupOrders(circle.groupOrders || []);
+      if (c.isMember) {
+        await leaveCircle(c.id);
+        showToast("You left this circle");
+      } else {
+        await joinCircle(c.id);
+        showToast("You joined this circle");
+      }
+      load();
     } catch {
-      showToast("Failed to load circle details");
-    }
-  }, [showToast]);
-
-  useEffect(() => {
-    if (circleId) {
-      loadCircleDetails(circleId);
-    } else {
-      loadCircles();
-    }
-  }, [circleId, loadCircles, loadCircleDetails]);
-
-  useEffect(() => {
-    if (showCreateGroupOrder) {
-      getVendorMarket().then(setVendors).catch(() => {});
-    }
-  }, [showCreateGroupOrder]);
-
-  const handleCreateCircle = async () => {
-    if (!circleForm.name || !circleForm.neighborhood || !circleForm.city || !circleForm.state) {
-      showToast("All fields are required");
-      return;
-    }
-    try {
-      await createCircle(circleForm);
-      showToast("Circle created!");
-      setShowCreateCircle(false);
-      setCircleForm({ name: "", neighborhood: "", city: "", state: "" });
-      loadCircles();
-    } catch (err: any) {
-      showToast(err.message || "Failed to create circle");
+      showToast("Could not update membership");
     }
   };
 
-  const handleJoinCircle = async (cid: string) => {
-    try {
-      await joinCircle(cid);
-      showToast("Joined circle!");
-      loadCircles();
-    } catch (err: any) {
-      showToast(err.message || "Failed to join circle");
-    }
-  };
-
-  const handleLeaveCircle = async (cid: string) => {
-    try {
-      await leaveCircle(cid);
-      showToast("Left circle");
-      loadCircles();
-    } catch (err: any) {
-      showToast(err.message || "Failed to leave circle");
-    }
-  };
-
-  const handleCreateGroupOrder = async () => {
-    if (!activeCircle || !groupOrderForm.vendorId || !groupOrderForm.foodName || !groupOrderForm.deliveryWindow || !groupOrderForm.deliveryAddress) {
-      showToast("Fill all required fields");
-      return;
-    }
-    try {
-      await createGroupOrder(activeCircle.id, groupOrderForm);
-      showToast("Group order created!");
-      setShowCreateGroupOrder(false);
-      setGroupOrderForm({
-        vendorId: "", foodName: "", cuisine: "",
-        targetServings: 5, pricePerServing: 0,
-        totalDeliveryFee: 500, deliveryWindow: "",
-        deliveryAddress: "",
-      });
-      loadCircleDetails(activeCircle.id);
-    } catch (err: any) {
-      showToast(err.message || "Failed to create group order");
-    }
-  };
-
-  const handleJoinGroupOrder = async (orderId: string) => {
-    try {
-      const result = await joinGroupOrder(orderId, joinServings);
-      showToast(`Reserved ${joinServings} servings for ${symbol}${result.amountPaid.toLocaleString()}`);
-      setJoiningOrderId(null);
-      setJoinServings(1);
-      if (activeCircle) loadCircleDetails(activeCircle.id);
-    } catch (err: any) {
-      showToast(err.message || "Failed to join group order");
-    }
-  };
-
-  if (!user) {
+  /* ── Circle detail ── */
+  if (id) {
+    const activeOrders = (circle?.groupOrders ?? []).filter((g) => g.status !== "completed" && g.status !== "cancelled");
+    const order = activeOrders[0];
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-        <div className="mx-auto max-w-2xl px-4 pt-32 pb-16 text-center">
-          <Users className="mx-auto h-12 w-12 text-orange-500" />
-          <h1 className="mt-4 text-2xl font-bold text-gray-900">Sign in to join Food Circles</h1>
-          <p className="mt-2 text-gray-600">Pool orders with neighbors, split delivery fees, and discover local home chefs.</p>
-          <Button className="mt-6 bg-orange-500 hover:bg-orange-600" asChild>
-            <a href="/auth/sign-in">Sign in</a>
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <section className="mx-auto max-w-7xl px-4 pt-28 pb-16 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg">
-            <Users className="h-6 w-6 text-white" />
-          </div>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold text-gray-900">
-              {activeCircle ? activeCircle.name : "Food Circles"}
-            </h1>
-            <p className="mt-1 text-gray-600">
-              {activeCircle
-                ? `${activeCircle.neighborhood}, ${activeCircle.city} — ${activeCircle.members?.length || 0} members`
-                : "Pool orders with neighbors, split delivery fees, and discover local chefs."}
-            </p>
-          </div>
-          {activeCircle && (
-            <Button variant="outline" asChild>
-              <Link to="/community/circles"><ArrowLeft className="mr-1 h-4 w-4" /> All circles</Link>
-            </Button>
-          )}
-          {!activeCircle && (
-            <Button className="bg-orange-500 hover:bg-orange-600" onClick={() => setShowCreateCircle(true)}>
-              <Plus className="mr-1 h-4 w-4" /> Create circle
-            </Button>
-          )}
-        </div>
-
-        {/* Circle list view */}
-        {!activeCircle && (
+      <PublicShell>
+        <Crumb>
+          <TextLink to="/community/circles">Food Circles</TextLink>
+          <Ic n="chevron" c="s" />
+          {circle?.name ?? "Circle"}
+        </Crumb>
+        {loading || !circle ? (
+          <Empty icon="people" title="Loading circle…" />
+        ) : (
           <>
-            {isLoading && (
-              <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-48 animate-pulse rounded-3xl bg-gray-200" />
-                ))}
-              </div>
-            )}
-
-            {!isLoading && circles.length === 0 && (
-              <div className="mt-12 rounded-3xl border border-dashed border-gray-300 bg-white p-12 text-center">
-                <Users className="mx-auto h-10 w-10 text-gray-300" />
-                <p className="mt-4 text-sm font-semibold text-gray-600">No circles yet</p>
-                <p className="text-xs text-gray-400">Create the first food circle in your neighborhood.</p>
-              </div>
-            )}
-
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {circles.map((circle) => (
-                <motion.div
-                  key={circle.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="rounded-3xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <Link to={`/community/circles/${circle.id}`} className="block">
-                    <h3 className="font-bold text-gray-900">{circle.name}</h3>
-                    <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {circle.neighborhood}, {circle.city}, {circle.state}
-                    </div>
-                    <div className="mt-3 flex items-center gap-4 text-sm">
-                      <span className="flex items-center gap-1 text-gray-600">
-                        <Users2 className="h-4 w-4" />
-                        {circle._count?.members || 0} members
-                      </span>
-                      <span className="flex items-center gap-1 text-gray-600">
-                        <UtensilsCrossed className="h-4 w-4" />
-                        {circle._count?.groupOrders || 0} group orders
+            <PageHead
+              title={circle.name}
+              desc={`${circle.neighborhood}, ${circle.city} · ${circle._count?.members ?? 0} members`}
+              actions={
+                <Btn v="primary" icon="plus" onClick={() => (user ? setShowGroup(true) : navigate("/auth/sign-in"))}>
+                  Start group order
+                </Btn>
+              }
+            />
+            <div className="split">
+              <Panel className="stack">
+                <div className="row between">
+                  <h2>Active group order</h2>
+                  {order ? (
+                    <Pill
+                      label={order.filledServings >= order.targetServings ? "Fully booked" : "Open"}
+                      color="green"
+                    />
+                  ) : null}
+                </div>
+                {order ? (
+                  <>
+                    <Food img={imgFor(order.id)} className="bannerphoto" />
+                    <h3>{order.foodName}</h3>
+                    <p>
+                      By {order.vendor?.kitchenName} · {order.deliveryWindow} · {order.deliveryAddress}
+                    </p>
+                    <div className="row between">
+                      <strong>{fmt(Number(order.pricePerServing) + Number(order.deliveryFeePerServing || 0))} / serving</strong>
+                      <span>
+                        {order.filledServings}/{order.targetServings} servings filled
                       </span>
                     </div>
-                  </Link>
-                  <div className="mt-4">
-                    {circle.isMember ? (
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">Member</span>
-                        <Button variant="ghost" size="sm" onClick={() => handleLeaveCircle(circle.id)}>
-                          Leave
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button size="sm" className="bg-orange-500 hover:bg-orange-600" onClick={() => handleJoinCircle(circle.id)}>
-                        Join circle
-                      </Button>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
+                    <Track pct={(order.filledServings / Math.max(1, order.targetServings)) * 100} />
+                    <Btn
+                      v="primary"
+                      icon="people"
+                      disabled={order.filledServings >= order.targetServings}
+                      onClick={() => (user ? setJoinOrder(order) : navigate("/auth/sign-in"))}
+                    >
+                      {order.filledServings >= order.targetServings ? "Fully booked" : "Join group order"}
+                    </Btn>
+                  </>
+                ) : (
+                  <Empty icon="orders" title="No active group orders" desc="Create an order to get started." />
+                )}
+              </Panel>
+              <Panel>
+                <h3>Circle members</h3>
+                <div className="sep" />
+                {(circle.members ?? []).length === 0 ? (
+                  <p>Member list unavailable.</p>
+                ) : (
+                  (circle.members ?? []).map((m) => (
+                    <div className="listrow" key={m.id}>
+                      <Avatar name={m.user.name} sm />
+                      <div className="grow">{m.user.name}</div>
+                      {m.role === "admin" ? <Pill label="Admin" /> : null}
+                    </div>
+                  ))
+                )}
+              </Panel>
             </div>
           </>
         )}
 
-        {/* Circle detail view */}
-        {activeCircle && (
-          <div className="mt-8 space-y-8">
-            {/* Members */}
-            <div className="rounded-3xl bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-bold text-gray-900">Members</h2>
-              <div className="mt-4 flex flex-wrap gap-3">
-                {activeCircle.members?.map((m) => (
-                  <div key={m.id} className="flex items-center gap-2 rounded-2xl bg-gray-50 px-3 py-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-500 text-xs font-bold text-white">
-                      {m.user.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-gray-900">{m.user.name}</p>
-                      {m.vendorProfile && (
-                        <p className="text-xs text-gray-500">{m.vendorProfile.kitchenName}</p>
-                      )}
-                    </div>
-                    {m.role === "admin" && (
-                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">Admin</span>
-                    )}
-                  </div>
-                ))}
+        {showGroup ? (
+          <StartGroupOrderModal
+            circleId={id}
+            vendors={vendors}
+            onClose={() => setShowGroup(false)}
+            onCreated={() => {
+              setShowGroup(false);
+              load();
+            }}
+          />
+        ) : null}
+
+        {joinOrder ? (
+          <Modal
+            open
+            onClose={() => setJoinOrder(null)}
+            title="Join group order"
+            footer={
+              <Btn
+                v="primary"
+                onClick={async () => {
+                  const remaining = joinOrder.targetServings - joinOrder.filledServings;
+                  if (servings < 1 || servings > remaining) {
+                    showToast("Choose an available number of servings");
+                    return;
+                  }
+                  try {
+                    await joinGroupOrder(joinOrder.id, servings);
+                    showToast("Servings reserved — payment will be coordinated by your circle.");
+                    setJoinOrder(null);
+                    load();
+                  } catch {
+                    showToast("Could not join this group order");
+                  }
+                }}
+              >
+                Confirm servings
+              </Btn>
+            }
+          >
+            <Field
+              label="Number of servings"
+              type="number"
+              min={1}
+              max={Math.max(1, joinOrder.targetServings - joinOrder.filledServings)}
+              value={servings}
+              onChange={(e) => setServings(Number(e.target.value))}
+            />
+            <Fee
+              label="Estimated total"
+              value={fmt(servings * (Number(joinOrder.pricePerServing) + Number(joinOrder.deliveryFeePerServing || 0)))}
+              total
+            />
+          </Modal>
+        ) : null}
+      </PublicShell>
+    );
+  }
+
+  /* ── Circle list ── */
+  return (
+    <PublicShell>
+      <PageHead
+        title="Food Circles"
+        desc="Save on delivery by organising group orders with your neighbourhood."
+        actions={
+          <Btn v="primary" icon="plus" onClick={() => (user ? setShowCreate(true) : navigate("/auth/sign-in"))}>
+            Create circle
+          </Btn>
+        }
+      />
+      {loading ? (
+        <Empty icon="people" title="Loading circles…" />
+      ) : circles.length === 0 ? (
+        <Empty icon="people" title="No circles yet" desc="Create the first food circle in your neighbourhood." />
+      ) : (
+        <div className="grid g3 m-one">
+          {circles.map((c) => (
+            <div className="panel stack" key={c.id}>
+              <IconBox icon="people" />
+              <h3>{c.name}</h3>
+              <p>
+                {c.neighborhood}, {c.city}
+              </p>
+              <div className="row between">
+                <span>{c._count?.members ?? 0} members</span>
+                <Pill label={`${c._count?.groupOrders ?? 0} active order${(c._count?.groupOrders ?? 0) === 1 ? "" : "s"}`} color="green" />
+              </div>
+              <div className="row">
+                <Btn v="outline" onClick={() => navigate(`/community/circles/${c.id}`)}>
+                  Open circle
+                </Btn>
+                <Btn v={c.isMember ? "ghost" : "primary"} onClick={() => toggleMembership(c)}>
+                  {c.isMember ? "Leave" : "Join"}
+                </Btn>
               </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            {/* Group orders */}
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-gray-900">Active Group Orders</h2>
-                <Button className="bg-orange-500 hover:bg-orange-600" onClick={() => setShowCreateGroupOrder(true)}>
-                  <Plus className="mr-1 h-4 w-4" /> Start group order
-                </Button>
-              </div>
+      {showCreate ? (
+        <CreateCircleModal
+          onClose={() => setShowCreate(false)}
+          onCreated={() => {
+            setShowCreate(false);
+            load();
+          }}
+        />
+      ) : null}
+    </PublicShell>
+  );
+}
 
-              {groupOrders.length === 0 && (
-                <div className="mt-4 rounded-3xl border border-dashed border-gray-300 bg-white p-12 text-center">
-                  <UtensilsCrossed className="mx-auto h-10 w-10 text-gray-300" />
-                  <p className="mt-4 text-sm font-semibold text-gray-600">No active group orders</p>
-                  <p className="text-xs text-gray-400">Start one to pool orders with your neighbors.</p>
-                </div>
-              )}
+function CreateCircleModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { showToast } = useToast();
+  const [form, setForm] = useState({ name: "", neighborhood: "", city: "Lagos", state: "Lagos" });
+  const [submitting, setSubmitting] = useState(false);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Create a Food Circle"
+      footer={
+        <Btn
+          v="primary"
+          disabled={submitting}
+          onClick={async () => {
+            if (!form.name.trim() || !form.neighborhood.trim()) {
+              showToast("Enter circle name and neighbourhood");
+              return;
+            }
+            setSubmitting(true);
+            try {
+              await createCircle(form);
+              showToast("Circle created");
+              onCreated();
+            } catch {
+              showToast("Could not create circle");
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          Create circle
+        </Btn>
+      }
+    >
+      <Field label="Circle name" placeholder="e.g. Opebi Food Club" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <Field label="Neighbourhood" placeholder="Your neighbourhood" value={form.neighborhood} onChange={(e) => setForm({ ...form, neighborhood: e.target.value })} />
+      <Field label="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+      <Field label="State" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+    </Modal>
+  );
+}
 
-              <div className="mt-4 space-y-4">
-                {groupOrders.map((go) => {
-                  const filled = go.filledServings;
-                  const target = go.targetServings;
-                  const pct = Math.round((filled / target) * 100);
-                  const remaining = target - filled;
-                  const pricePerServing = Number(go.pricePerServing);
-                  const deliveryFeePerServing = Number(go.deliveryFeePerServing);
-                  const totalPerServing = pricePerServing + deliveryFeePerServing;
+function StartGroupOrderModal({
+  circleId,
+  vendors,
+  onClose,
+  onCreated,
+}: {
+  circleId: string;
+  vendors: CommunityVendor[];
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const { showToast } = useToast();
+  const fmt = useFmt();
+  const [vendorId, setVendorId] = useState(vendors[0]?.id ?? "");
+  const [meal, setMeal] = useState("");
+  const [target, setTarget] = useState(20);
+  const [price, setPrice] = useState(4200);
+  const [delivery, setDelivery] = useState(2500);
+  const [window_, setWindow] = useState("");
+  const [address, setAddress] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-                  return (
-                    <div key={go.id} className="rounded-3xl bg-white p-5 shadow-sm">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <h3 className="font-bold text-gray-900">{go.foodName}</h3>
-                          <p className="text-sm text-gray-500">{go.cuisine} by {go.vendor.kitchenName}</p>
-                          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-gray-500">
-                            <span className="flex items-center gap-1">
-                              <Clock className="h-3.5 w-3.5" />
-                              {new Date(go.deliveryWindow).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <MapPin className="h-3.5 w-3.5" />
-                              {go.deliveryAddress}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-xs text-gray-400">Per serving</p>
-                          <p className="font-bold text-gray-900">{symbol}{totalPerServing.toLocaleString()}</p>
-                          <p className="text-xs text-gray-400">(incl. {symbol}{deliveryFeePerServing} delivery)</p>
-                        </div>
-                      </div>
+  const vendor = vendors.find((v) => v.id === vendorId) ?? vendors[0];
 
-                      {/* Progress bar */}
-                      <div className="mt-4">
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-gray-700">{filled} / {target} servings filled</span>
-                          <span className="text-gray-400">{pct}%</span>
-                        </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
-                          <div
-                            className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-emerald-500" : "bg-orange-500"}`}
-                            style={{ width: `${Math.min(pct, 100)}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Slots */}
-                      {go.slots.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {go.slots.map((s) => (
-                            <span key={s.id} className="rounded-full bg-gray-50 px-2.5 py-1 text-xs text-gray-600">
-                              {s.buyer.name}: {s.servings} servings
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Join section */}
-                      {go.status === "open" && remaining > 0 && (
-                        <div className="mt-4 flex items-center gap-3 border-t border-gray-100 pt-4">
-                          {joiningOrderId === go.id ? (
-                            <>
-                              <input
-                                type="number"
-                                min={1}
-                                max={remaining}
-                                value={joinServings}
-                                onChange={(e) => setJoinServings(Math.max(1, Math.min(remaining, Number(e.target.value))))}
-                                className="w-20 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none"
-                              />
-                              <span className="text-sm text-gray-500">
-                                = {symbol}{(totalPerServing * joinServings).toLocaleString()}
-                              </span>
-                              <Button size="sm" className="bg-emerald-500 hover:bg-emerald-600" onClick={() => handleJoinGroupOrder(go.id)}>
-                                Confirm
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => setJoiningOrderId(null)}>
-                                Cancel
-                              </Button>
-                            </>
-                          ) : (
-                            <Button size="sm" className="bg-orange-500 hover:bg-orange-600" onClick={() => { setJoiningOrderId(go.id); setJoinServings(1); }}>
-                              Join — {remaining} spots left
-                            </Button>
-                          )}
-                        </div>
-                      )}
-
-                      {go.status === "full" && (
-                        <div className="mt-4 border-t border-gray-100 pt-3">
-                          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">Fully booked</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Create circle modal */}
-      <AnimatePresence>
-        {showCreateCircle && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setShowCreateCircle(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-gray-900">Create Food Circle</h2>
-                <button onClick={() => setShowCreateCircle(false)}><X className="h-5 w-5 text-gray-400" /></button>
-              </div>
-              <div className="mt-4 space-y-3">
-                <input
-                  placeholder="Circle name (e.g. Surulere Foodies)"
-                  value={circleForm.name}
-                  onChange={(e) => setCircleForm({ ...circleForm, name: e.target.value })}
-                  className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                />
-                <input
-                  placeholder="Neighborhood"
-                  value={circleForm.neighborhood}
-                  onChange={(e) => setCircleForm({ ...circleForm, neighborhood: e.target.value })}
-                  className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    placeholder="City"
-                    value={circleForm.city}
-                    onChange={(e) => setCircleForm({ ...circleForm, city: e.target.value })}
-                    className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  />
-                  <input
-                    placeholder="State"
-                    value={circleForm.state}
-                    onChange={(e) => setCircleForm({ ...circleForm, state: e.target.value })}
-                    className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  />
-                </div>
-                <Button className="w-full bg-orange-500 hover:bg-orange-600" onClick={handleCreateCircle}>
-                  Create circle
-                </Button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Create group order modal */}
-      <AnimatePresence>
-        {showCreateGroupOrder && activeCircle && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setShowCreateGroupOrder(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-gray-900">Start Group Order</h2>
-                <button onClick={() => setShowCreateGroupOrder(false)}><X className="h-5 w-5 text-gray-400" /></button>
-              </div>
-              <div className="mt-4 space-y-3">
-                <div>
-                  <label className="text-xs font-semibold uppercase tracking-wider text-gray-500">Select vendor</label>
-                  <select
-                    value={groupOrderForm.vendorId}
-                    onChange={(e) => {
-                      const v = vendors.find((v) => v.id === e.target.value);
-                      setGroupOrderForm({
-                        ...groupOrderForm,
-                        vendorId: e.target.value,
-                        foodName: v?.menuItems[0]?.name || "",
-                        cuisine: v?.specialties[0] || "",
-                        pricePerServing: v?.menuItems[0] ? Number(v.menuItems[0].price) : 0,
-                      });
-                    }}
-                    className="mt-1 w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  >
-                    <option value="">Choose a vendor...</option>
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.kitchenName} — {[v.city, v.state].filter(Boolean).join(", ")}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    placeholder="Food name"
-                    value={groupOrderForm.foodName}
-                    onChange={(e) => setGroupOrderForm({ ...groupOrderForm, foodName: e.target.value })}
-                    className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  />
-                  <input
-                    placeholder="Cuisine"
-                    value={groupOrderForm.cuisine}
-                    onChange={(e) => setGroupOrderForm({ ...groupOrderForm, cuisine: e.target.value })}
-                    className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs text-gray-500">Servings</label>
-                    <input
-                      type="number"
-                      min={2}
-                      value={groupOrderForm.targetServings}
-                      onChange={(e) => setGroupOrderForm({ ...groupOrderForm, targetServings: Number(e.target.value) })}
-                      className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-gray-500">Price/serving</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={groupOrderForm.pricePerServing}
-                      onChange={(e) => setGroupOrderForm({ ...groupOrderForm, pricePerServing: Number(e.target.value) })}
-                      className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-gray-500">Delivery fee</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={groupOrderForm.totalDeliveryFee}
-                      onChange={(e) => setGroupOrderForm({ ...groupOrderForm, totalDeliveryFee: Number(e.target.value) })}
-                      className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-500">Delivery window</label>
-                  <input
-                    type="datetime-local"
-                    value={groupOrderForm.deliveryWindow}
-                    onChange={(e) => setGroupOrderForm({ ...groupOrderForm, deliveryWindow: e.target.value })}
-                    className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                  />
-                </div>
-                <input
-                  placeholder="Delivery address"
-                  value={groupOrderForm.deliveryAddress}
-                  onChange={(e) => setGroupOrderForm({ ...groupOrderForm, deliveryAddress: e.target.value })}
-                  className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-                />
-                {groupOrderForm.targetServings > 0 && groupOrderForm.totalDeliveryFee > 0 && (
-                  <p className="text-sm text-gray-500">
-                    Delivery fee per serving: {symbol}{(groupOrderForm.totalDeliveryFee / groupOrderForm.targetServings).toFixed(0)}
-                  </p>
-                )}
-                <Button className="w-full bg-orange-500 hover:bg-orange-600" onClick={handleCreateGroupOrder}>
-                  Create group order
-                </Button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Start a group order"
+      footer={
+        <Btn
+          v="primary"
+          disabled={submitting}
+          onClick={async () => {
+            if (!meal.trim() || target <= 0 || price <= 0 || !window_.trim() || !address.trim() || !vendor) {
+              showToast("Complete meal, servings, price and delivery details");
+              return;
+            }
+            setSubmitting(true);
+            try {
+              await createGroupOrder(circleId, {
+                vendorId: vendor.id,
+                foodName: meal.trim(),
+                cuisine: vendor.specialties[0] ?? "Other",
+                targetServings: target,
+                pricePerServing: price,
+                totalDeliveryFee: delivery,
+                deliveryWindow: window_.trim(),
+                deliveryAddress: address.trim(),
+              });
+              showToast("Group order created");
+              onCreated();
+            } catch {
+              showToast("Could not create group order");
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          Create group order
+        </Btn>
+      }
+    >
+      <SelectField
+        label="Kitchen"
+        options={vendors.map((v) => ({ value: v.id, label: v.kitchenName }))}
+        value={vendorId}
+        onChange={(e) => setVendorId(e.target.value)}
+      />
+      <Field label="Meal name" placeholder="e.g. Sunday jollof" value={meal} onChange={(e) => setMeal(e.target.value)} />
+      <div className="grid g2">
+        <Field label="Target servings" type="number" min={1} value={target} onChange={(e) => setTarget(Number(e.target.value))} />
+        <Field label="Price per serving" type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+      </div>
+      <Field label="Delivery fee" type="number" min={0} value={delivery} onChange={(e) => setDelivery(Number(e.target.value))} />
+      <Field label="Delivery window" placeholder="e.g. 23 Dec, 12–2 PM" value={window_} onChange={(e) => setWindow(e.target.value)} />
+      <Field label="Delivery address" placeholder="Circle delivery address" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <Notice icon="people" title="Shared delivery" desc={`The delivery fee is split across servings — each member pays ${fmt(Math.ceil(delivery / Math.max(1, target)))} on top of the meal price.`} />
+    </Modal>
   );
 }

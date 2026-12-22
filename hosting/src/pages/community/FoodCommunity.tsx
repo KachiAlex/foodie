@@ -1,117 +1,34 @@
-import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { UtensilsCrossed, ClipboardList, ArrowRight, Sparkles, Users } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
+import { useNavigate } from "react-router-dom";
+import { PublicShell } from "@/components/redesign/shells";
+import { Btn, IconBox, PageHead } from "@/components/redesign/ui";
+import type { IconName } from "@/components/redesign/ui";
+
+const MODULES: { icon: IconName; title: string; desc: string; to: string }[] = [
+  { icon: "market", title: "Explore kitchens", desc: "Browse menus and request food from local home chefs.", to: "/community/vendor-market" },
+  { icon: "requests", title: "Post a meal request", desc: "Tell chefs what you need and compare their proposals.", to: "/community/buyer-market" },
+  { icon: "spark", title: "Taste Match", desc: "Find kitchens that suit your food preferences.", to: "/community/taste-match" },
+  { icon: "people", title: "Food Circles", desc: "Join your neighbours to share group orders and delivery costs.", to: "/community/circles" },
+];
 
 export function FoodCommunity() {
+  const navigate = useNavigate();
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50">
-      <Navbar />
-      <section className="mx-auto max-w-7xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">
-        <div className="text-center">
-          <motion.h1
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl"
-          >
-            Food Community
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="mx-auto mt-4 max-w-2xl text-lg text-gray-600"
-          >
-            Four ways to eat. Choose how you want to find your next meal.
-          </motion.p>
-        </div>
-
-        <div className="mt-16 grid gap-8 md:grid-cols-2">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="group rounded-3xl bg-white p-8 shadow-sm transition-shadow hover:shadow-md"
-          >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-100">
-              <ClipboardList className="h-7 w-7 text-orange-600" />
+    <PublicShell>
+      <PageHead title="Food, made local" desc="Discover new kitchens, share meal requests and order together with your neighbourhood." />
+      <div className="grid g2 m-one">
+        {MODULES.map((m) => (
+          <article className="panel stack" key={m.to}>
+            <IconBox icon={m.icon} large />
+            <h2>{m.title}</h2>
+            <p>{m.desc}</p>
+            <div>
+              <Btn v="outline" icon="arrow" onClick={() => navigate(m.to)}>
+                Explore
+              </Btn>
             </div>
-            <h2 className="mt-6 text-2xl font-semibold text-gray-900">Buyer Market</h2>
-            <p className="mt-3 text-gray-600">
-              Tell home chefs what you want. Post a brief, compare bids, and pick the best offer.
-            </p>
-            <Link
-              to="/community/buyer-market"
-              className="mt-6 inline-flex items-center gap-2 font-semibold text-orange-600 hover:text-orange-700"
-            >
-              Post a request <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="group rounded-3xl bg-white p-8 shadow-sm transition-shadow hover:shadow-md"
-          >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100">
-              <UtensilsCrossed className="h-7 w-7 text-emerald-600" />
-            </div>
-            <h2 className="mt-6 text-2xl font-semibold text-gray-900">Vendor Market</h2>
-            <p className="mt-3 text-gray-600">
-              Browse ready-made dishes from verified home chefs. Request a dish or negotiate a custom order.
-            </p>
-            <Link
-              to="/community/vendor-market"
-              className="mt-6 inline-flex items-center gap-2 font-semibold text-emerald-600 hover:text-emerald-700"
-            >
-              Browse dishes <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="group rounded-3xl bg-white p-8 shadow-sm transition-shadow hover:shadow-md"
-          >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-100 to-pink-100">
-              <Sparkles className="h-7 w-7 text-orange-600" />
-            </div>
-            <h2 className="mt-6 text-2xl font-semibold text-gray-900">Taste Match</h2>
-            <p className="mt-3 text-gray-600">
-              Get personalized vendor recommendations based on your order history and reviews.
-            </p>
-            <Link
-              to="/community/taste-match"
-              className="mt-6 inline-flex items-center gap-2 font-semibold text-orange-600 hover:text-orange-700"
-            >
-              Find your match <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-            className="group rounded-3xl bg-white p-8 shadow-sm transition-shadow hover:shadow-md"
-          >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-100 to-teal-100">
-              <Users className="h-7 w-7 text-emerald-600" />
-            </div>
-            <h2 className="mt-6 text-2xl font-semibold text-gray-900">Food Circles</h2>
-            <p className="mt-3 text-gray-600">
-              Join neighborhood circles, pool orders with neighbors, and split delivery fees on group buys.
-            </p>
-            <Link
-              to="/community/circles"
-              className="mt-6 inline-flex items-center gap-2 font-semibold text-emerald-600 hover:text-emerald-700"
-            >
-              Explore circles <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </motion.div>
-        </div>
-      </section>
-    </div>
+          </article>
+        ))}
+      </div>
+    </PublicShell>
   );
 }

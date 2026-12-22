@@ -141,9 +141,11 @@ export interface CreateRequestPayload {
   uom: string;
   servings: number;
   budget: number;
+  budgetMin?: number;
   deliveryDate: string;
   deliveryTime: string;
   deliveryAddress: string;
+  instructions?: string;
 }
 
 export interface CreateBidPayload {
@@ -166,11 +168,11 @@ export async function createRequest(payload: CreateRequestPayload): Promise<Buye
     category: payload.cuisine,
     quantity: payload.servings,
     unit: payload.portionType,
-    budgetMin: payload.budget * 0.8,
+    budgetMin: payload.budgetMin ?? Math.round(payload.budget * 0.8),
     budgetMax: payload.budget,
     deliveryAddress: payload.deliveryAddress,
     deliveryDateTime: dt.toISOString(),
-    instructions: "",
+    instructions: payload.instructions ?? "",
     imageUrl: "",
   });
   return mapRequest(data);
