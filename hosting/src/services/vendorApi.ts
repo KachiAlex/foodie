@@ -92,7 +92,7 @@ export interface FeaturedVendor {
   city?: string | null;
   state?: string | null;
   specialties: string[];
-  menuItems: { name: string; price: number }[];
+  menuItems: { id: string; name: string; price: number; imageUrl?: string | null }[];
 }
 
 interface BackendVendorProfile {
@@ -104,7 +104,7 @@ interface BackendVendorProfile {
   state?: string | null;
   specialties: string[];
   user: { id: string; name: string };
-  menuItems: { name: string; price: number }[];
+  menuItems: { id: string; name: string; price: number; imageUrl?: string | null }[];
 }
 
 export async function searchVendors(query: string): Promise<FeaturedVendor[]> {

@@ -127,7 +127,7 @@ export function BuyerDashboard() {
     loc: [v.city, v.state].filter(Boolean).join(", ") || "Lagos",
     img: imgFor(v.id),
     special: v.specialties.join(" · ") || "Home kitchen",
-    items: v.menuItems.slice(0, 3).map((m) => ({ id: "", name: m.name, price: m.price })),
+    items: v.menuItems.slice(0, 3).map((m) => ({ id: m.id, name: m.name, price: m.price, imageUrl: m.imageUrl })),
   }));
 
   const handleAccept = async (bid: ProposalOption) => {

@@ -9,7 +9,7 @@ export const listVendors = asyncHandler(async (_req: Request, res: Response) => 
     where: { verified: true },
     include: {
       user: { select: { id: true, name: true } },
-      menuItems: { take: 3, select: { name: true, price: true } },
+      menuItems: { take: 3, select: { id: true, name: true, price: true, imageUrl: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 20,
@@ -144,7 +144,7 @@ export const searchVendors = asyncHandler(async (req: Request, res: Response) =>
     },
     include: {
       user: { select: { id: true, name: true } },
-      menuItems: { take: 3, select: { name: true, price: true } },
+      menuItems: { take: 3, select: { id: true, name: true, price: true, imageUrl: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 20,
