@@ -38,7 +38,7 @@ import {
   type MyBid,
 } from "@/services/marketApi";
 import { getOffers, updateOffer, type VendorMarketOffer } from "@/services/communityApi";
-import { toggleVendorOnline, uploadVendorDocument } from "@/services/vendorApi";
+import { toggleVendorOnline, updateMenuItem, uploadVendorDocument } from "@/services/vendorApi";
 import type { MenuItem, VendorOrderStage } from "@/types/domain";
 
 const PIPELINE_STAGES: VendorOrderStage["status"][] = ["New", "Cooking", "Ready", "Delivered"];
@@ -531,16 +531,36 @@ export function VendorDashboard() {
                 .filter((m) => match(m.name, m.tags.join(" ")))
                 .map((m) => (
                   <div className="foodcard" key={m.id}>
-                    <Food img={imgFor(m.id)} />
+                    <Food img={imgFor(m.id)} url={m.imageUrl} label={m.name} />
                     <div className="info">
                       <div className="row between">
                         <h3>{m.name}</h3>
                         <Status s={m.availability} />
                       </div>
+                      {m.isFeatured ? <Pill label="Signature dish" color="green" /> : null}
                       <p>{m.tags.join(" · ")}</p>
                       <div className="row between cardfoot">
                         <strong className="price">{m.price}</strong>
-                        <Btn v="outline" sm icon="edit" onClick={() => setMenuModal(m)}>Edit</Btn>
+                        <span className="row gap8">
+                          <Btn
+                            v="outline"
+                            sm
+                            icon="star"
+                            title={m.isFeatured ? "Remove from signature dishes" : "Set as signature dish"}
+                            onClick={async () => {
+                              try {
+                                await updateMenuItem(m.id, { isFeatured: !m.isFeatured });
+                                showToast(m.isFeatured ? "Removed from signature dishes" : "Marked as a signature dish — it will show up first on the home page");
+                                refresh();
+                              } catch {
+                                showToast("Could not update menu item");
+                              }
+                            }}
+                          >
+                            {m.isFeatured ? "Featured" : "Feature"}
+                          </Btn>
+                          <Btn v="outline" sm icon="edit" onClick={() => setMenuModal(m)}>Edit</Btn>
+                        </span>
                       </div>
                     </div>
                   </div>

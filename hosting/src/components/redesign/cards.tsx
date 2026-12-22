@@ -40,6 +40,7 @@ export interface DishLike {
   cat: string;
   img?: number;
   imageUrl?: string | null;
+  desc?: string;
   rating?: number;
   loc: string;
   available?: boolean;

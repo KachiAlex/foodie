@@ -101,6 +101,7 @@ model MenuItem {
   category    String
   imageUrl    String?
   isAvailable Boolean       @default(true)
+  isFeatured  Boolean       @default(false)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   offers      VendorMarketOffer[]

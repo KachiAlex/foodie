@@ -81,6 +81,8 @@ export interface MenuItem {
   price: string;
   availability: string;
   tags: string[];
+  imageUrl?: string | null;
+  isFeatured?: boolean;
 }
 
 export interface AdminVendorRecord {

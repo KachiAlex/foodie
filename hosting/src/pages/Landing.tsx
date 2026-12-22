@@ -24,6 +24,7 @@ export interface LandingDish {
   cat: string;
   img: number;
   imageUrl?: string | null;
+  featured?: boolean;
   rating: number;
   loc: string;
 }
@@ -40,6 +41,7 @@ export function toLandingDish(v: CommunityVendor, itemIndex: number, img: number
     cat: item.category || "Other",
     img,
     imageUrl: item.imageUrl,
+    featured: item.isFeatured,
     rating: v.rating,
     loc: [v.city, v.state].filter(Boolean).join(", ") || "Lagos",
   };
@@ -65,7 +67,11 @@ export function LandingPage() {
         if (d) out.push(d);
       })
     );
-    out.sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)));
+    out.sort(
+      (a, b) =>
+        Number(Boolean(b.featured)) - Number(Boolean(a.featured)) ||
+        Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl))
+    );
     return out.slice(0, 8);
   }, [vendors]);
 

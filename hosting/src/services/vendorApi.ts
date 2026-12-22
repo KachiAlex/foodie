@@ -16,6 +16,8 @@ interface BackendMenuItem {
   category: string;
   description?: string | null;
   imageUrl?: string | null;
+  isAvailable?: boolean;
+  isFeatured?: boolean;
 }
 
 interface BackendOpenRequest {
@@ -36,6 +38,8 @@ function mapMenuItem(item: BackendMenuItem): MenuItem {
     price: `₦${item.price.toLocaleString()}`,
     availability: item.category || "Available",
     tags: item.description ? [item.description] : [],
+    imageUrl: item.imageUrl ?? null,
+    isFeatured: item.isFeatured ?? false,
   };
 }
 
@@ -81,6 +85,14 @@ export async function addMenuItem(payload: AddMenuItemPayload): Promise<MenuItem
     description: payload.tags.join(", "),
     imageUrl: "",
   });
+  return mapMenuItem(data);
+}
+
+export async function updateMenuItem(
+  id: string,
+  payload: Partial<Pick<BackendMenuItem, "name" | "description" | "price" | "category" | "imageUrl" | "isAvailable" | "isFeatured">>
+): Promise<MenuItem> {
+  const data = await api.patch<BackendMenuItem>(`/vendors/menu/${id}`, payload);
   return mapMenuItem(data);
 }
 
@@ -148,6 +160,7 @@ export interface CommunityMenuItem {
   category: string;
   imageUrl: string | null;
   isAvailable: boolean;
+  isFeatured: boolean;
 }
 
 export interface CommunityVendor {

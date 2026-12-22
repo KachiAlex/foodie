@@ -19,6 +19,7 @@ router.get("/wallet", authenticate, vendorController.getWallet);
 router.get("/orders", authenticate, vendorController.getVendorOrders);
 router.get("/menu", authenticate, vendorController.getMenu);
 router.post("/menu", authenticate, requireVerifiedVendor, validate(addMenuItemSchema), vendorController.addMenuItem);
+router.patch("/menu/:itemId", authenticate, requireVerifiedVendor, vendorController.updateMenuItem);
 router.get("/documents", authenticate, vendorController.getDocuments);
 router.post("/documents", authenticate, validate(uploadVendorDocumentSchema), vendorController.uploadDocument);
 router.get("/open-requests", authenticate, vendorController.getOpenRequests);

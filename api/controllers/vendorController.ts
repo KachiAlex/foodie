@@ -128,6 +128,40 @@ export const addMenuItem = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: item });
 });
 
+export const updateMenuItem = asyncHandler(async (req: Request, res: Response) => {
+  const vendorId = (req as Request & { user?: { id: string } }).user?.id as string;
+  const itemId = req.params.itemId as string;
+  const { name, description, price, category, imageUrl, isAvailable, isFeatured } = req.body ?? {};
+
+  const profile = await prisma.vendorProfile.findUnique({
+    where: { userId: vendorId },
+  });
+  if (!profile) {
+    res.status(404).json({ success: false, error: { message: "Vendor not found" } });
+    return;
+  }
+
+  const item = await prisma.menuItem.findFirst({
+    where: { id: itemId, vendorId: profile.id },
+  });
+  if (!item) {
+    res.status(404).json({ success: false, error: { message: "Menu item not found" } });
+    return;
+  }
+
+  const data: Record<string, unknown> = {};
+  if (name !== undefined) data.name = name;
+  if (description !== undefined) data.description = description;
+  if (price !== undefined) data.price = Number(price) || 0;
+  if (category !== undefined) data.category = category;
+  if (imageUrl !== undefined) data.imageUrl = imageUrl;
+  if (isAvailable !== undefined) data.isAvailable = Boolean(isAvailable);
+  if (isFeatured !== undefined) data.isFeatured = Boolean(isFeatured);
+
+  const updated = await prisma.menuItem.update({ where: { id: item.id }, data });
+  res.json({ success: true, data: updated });
+});
+
 export const searchVendors = asyncHandler(async (req: Request, res: Response) => {
   const q = ((req.query.q as string) || "").trim().toLowerCase();
   const vendors = await prisma.vendorProfile.findMany({
@@ -140,6 +174,8 @@ export const searchVendors = asyncHandler(async (req: Request, res: Response) =>
         { state: { contains: q, mode: "insensitive" } },
         { user: { name: { contains: q, mode: "insensitive" } } },
         { menuItems: { some: { name: { contains: q, mode: "insensitive" } } } },
+        { menuItems: { some: { description: { contains: q, mode: "insensitive" } } } },
+        { menuItems: { some: { category: { contains: q, mode: "insensitive" } } } },
       ],
     },
     include: {

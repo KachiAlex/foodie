@@ -26,6 +26,7 @@ function toDish(v: CommunityVendor, itemIdx: number): DishLike | null {
     cat: m.category || "Other",
     img: imgFor(m.id),
     imageUrl: m.imageUrl,
+    desc: [m.description, v.specialties.join(" ")].filter(Boolean).join(" "),
     rating: v.rating || undefined,
     loc: [v.city, v.state].filter(Boolean).join(", ") || "Lagos",
     available: m.isAvailable,
@@ -88,7 +89,7 @@ export function VendorMarket() {
     s.filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase());
 
   const dishList = dishes.filter(
-    (d) => match(d.name, d.chef, d.loc, d.cat) && (category === "All" || d.cat === category)
+    (d) => match(d.name, d.chef, d.loc, d.cat, d.desc) && (category === "All" || d.cat === category)
   );
   const chefList = vendors.map(toChef).filter((c) => match(c.name, c.loc, c.special));
 
