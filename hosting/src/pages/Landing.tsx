@@ -65,6 +65,7 @@ export function LandingPage() {
         if (d) out.push(d);
       })
     );
+    out.sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)));
     return out.slice(0, 8);
   }, [vendors]);
 
@@ -73,6 +74,11 @@ export function LandingPage() {
     [dishes]
   );
   const filtered = category === "All" ? dishes : dishes.filter((d) => d.cat === category);
+
+  const withImg = dishes.filter((d) => d.imageUrl);
+  const heroDish = withImg[0] ?? dishes[0];
+  const bandDish1 = withImg[1];
+  const bandDish2 = withImg[2] ?? withImg[0];
 
   return (
     <PublicShell>
@@ -122,14 +128,14 @@ export function LandingPage() {
             </div>
           </div>
           <div className="hero-media">
-            <Food img={0} className="heroimg" />
+            <Food img={0} url={heroDish?.imageUrl} className="heroimg" label={heroDish?.name} />
             <div className="hero-caption">
               <div>
-                <h3>{dishes[0]?.name ?? "Smoky party jollof & chicken"}</h3>
-                <p className="tiny">{dishes[0] ? `${dishes[0].chef} · ${dishes[0].loc}` : "Home kitchens near you"}</p>
+                <h3>{heroDish?.name ?? "Smoky party jollof & chicken"}</h3>
+                <p className="tiny">{heroDish ? `${heroDish.chef} · ${heroDish.loc}` : "Home kitchens near you"}</p>
               </div>
-              {dishes[0] ? (
-                <Btn v="primary" sm icon="chevron" onClick={() => navigate(`/community/dishes/${dishes[0].id}`)}>
+              {heroDish ? (
+                <Btn v="primary" sm icon="chevron" onClick={() => navigate(`/community/dishes/${heroDish.id}`)}>
                   View dish
                 </Btn>
               ) : null}
@@ -182,7 +188,7 @@ export function LandingPage() {
 
         <Reveal>
           <section className="featureband">
-            <Food img={5} />
+            <Food img={5} url={bandDish1?.imageUrl} label={bandDish1?.name} />
             <div className="copy">
               <h2>Craving something specific?</h2>
               <p>
@@ -224,7 +230,7 @@ export function LandingPage() {
                 Start selling
               </Btn>
             </div>
-            <Food img={4} />
+            <Food img={4} url={bandDish2?.imageUrl} label={bandDish2?.name} />
           </section>
         </Reveal>
       </RouteMotion>
