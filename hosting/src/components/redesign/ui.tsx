@@ -111,12 +111,7 @@ export function initials(name: string) {
 export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="ChopVela home">
-      <span className="brandmark">
-        <Ic n="fork" />
-      </span>
-      <span className="brandword">
-        chopvela<span>.</span>
-      </span>
+      <img src="/brand-logo.png" alt="ChopVela" className="brandlogo" />
     </Link>
   );
 }
