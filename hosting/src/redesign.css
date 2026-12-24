@@ -62,6 +62,6 @@ a.mobile-tab.active{color:#173e31}
 button.listrow{cursor:pointer}
 .modal{outline:none}
 .overlay{overflow:auto}
-.brandlogo{height:42px;width:auto;display:block;flex:none}
+.brand{flex:none}.brandlogo{height:42px;width:auto;display:block;flex:none;max-width:none}
 @media(max-width:590px){.brandlogo{height:34px}}
 @media(max-width:350px){.brandlogo{height:30px}}
