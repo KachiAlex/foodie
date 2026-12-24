@@ -40,8 +40,8 @@ app.get("/community/vendors/:id", async (req, res) => {
     if (vendor) {
       const title = `${vendor.kitchenName} | ChopVela`;
       const description = `Check out ${vendor.kitchenName}'s delicious home-cooked meals on ChopVela.`;
-      const image = vendor.menuItems[0]?.imageUrl || "https://foodie-marketplace.com/logo.png";
-      const url = `https://foodie-marketplace.com/community/vendors/${id}`;
+      const image = vendor.menuItems[0]?.imageUrl || "https://chopvela.com.ng/logo.png";
+      const url = `https://chopvela.com.ng/community/vendors/${id}`;
 
       html = html
         .replace(/<title>.*?<\/title>/g, `<title>${title}</title>`)
