@@ -38,7 +38,7 @@ export function SignInPage() {
         <div className="authform">
           <div>
             <h1>Welcome back</h1>
-            <p style={{ marginTop: 8 }}>Sign in to access your Foodie workspace.</p>
+            <p style={{ marginTop: 8 }}>Sign in to access your ChopVela workspace.</p>
           </div>
           {error ? <Notice amber icon="alert" title="Sign in failed" desc={error} /> : null}
           <form className="stack" onSubmit={submit}>
@@ -52,7 +52,7 @@ export function SignInPage() {
             </Btn>
           </form>
           <p className="tiny" style={{ textAlign: "center" }}>
-            New to Foodie? <TextLink to="/auth/sign-up">Create an account</TextLink>
+            New to ChopVela? <TextLink to="/auth/sign-up">Create an account</TextLink>
           </p>
         </div>
       </div>

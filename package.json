@@ -1,7 +1,7 @@
 {
-  "name": "foodie-market",
+  "name": "chopvela",
   "version": "1.0.0",
-  "description": "Foodie Market — request, bidding & escrow marketplace",
+  "description": "ChopVela — request, bidding & escrow marketplace",
   "private": true,
   "scripts": {
     "dev": "tsx api/index.ts",

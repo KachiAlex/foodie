@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'logo.png', 'robots.txt'],
       manifest: {
-        name: 'Foodie Market',
-        short_name: 'Foodie',
+        name: 'ChopVela',
+        short_name: 'ChopVela',
         description: 'Fresh Home-Cooked Meals Delivered',
         theme_color: '#ffffff',
         background_color: '#ffffff',

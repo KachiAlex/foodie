@@ -128,7 +128,7 @@ export function VendorProfile() {
           <Panel>
             <h3>About this kitchen</h3>
             <p style={{ margin: "13px 0" }}>
-              {vendor.specialties.join(" · ") || "A home kitchen on Foodie Market."}
+              {vendor.specialties.join(" · ") || "A home kitchen on ChopVela."}
             </p>
             <div className="row">
               <Ic n="pin" />

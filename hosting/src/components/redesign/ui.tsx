@@ -110,12 +110,12 @@ export function initials(name: string) {
 
 export function Brand() {
   return (
-    <Link to="/" className="brand" aria-label="Foodie Market home">
+    <Link to="/" className="brand" aria-label="ChopVela home">
       <span className="brandmark">
         <Ic n="fork" />
       </span>
       <span className="brandword">
-        foodie<span>.</span>
+        chopvela<span>.</span>
       </span>
     </Link>
   );

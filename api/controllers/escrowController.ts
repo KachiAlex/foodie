@@ -252,7 +252,7 @@ export const withdraw = asyncHandler(async (req: Request, res: Response) => {
   const transfer = await paystack.initiateTransfer({
     amount,
     recipient: recipient.recipient_code,
-    reason: "Foodie Market vendor payout",
+    reason: "ChopVela vendor payout",
     reference,
   });
 

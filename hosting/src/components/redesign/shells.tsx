@@ -176,7 +176,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
                   Sign in
                 </Btn>
                 <Btn v="primary" sm onClick={() => navigate("/auth/sign-up")}>
-                  Join Foodie
+                  Join ChopVela
                 </Btn>
               </>
             )}
@@ -186,9 +186,9 @@ export function PublicShell({ children }: { children: ReactNode }) {
       <main className={`public-content ${isAuthPage ? "" : "with-bottom"}`}>{children}</main>
       <SiteFooter withBottom={!isAuthPage} />
       {!isAuthPage && <MobileBottomNav mode="public" />}
-      <Modal open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title="Explore Foodie">
+      <Modal open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title="Explore ChopVela">
         <div className="stack">
-          {[["/community/vendor-market", "Explore food"], ["/community/buyer-market", "Food requests"], ["/community", "Community"], ["/auth/sign-in", "Sign in"], ["/auth/sign-up", "Join Foodie"]].map(
+          {[["/community/vendor-market", "Explore food"], ["/community/buyer-market", "Food requests"], ["/community", "Community"], ["/auth/sign-in", "Sign in"], ["/auth/sign-up", "Join ChopVela"]].map(
             ([to, label]) => (
               <Btn key={to} v="outline" full onClick={() => { setMobileMenuOpen(false); navigate(to); }}>
                 {label}

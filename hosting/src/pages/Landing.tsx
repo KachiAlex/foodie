@@ -210,7 +210,7 @@ export function LandingPage() {
 
         <Reveal>
           <section className="public-section">
-            <SectionHead title="How Foodie works" desc="From craving to doorstep in three steps." />
+            <SectionHead title="How ChopVela works" desc="From craving to doorstep in three steps." />
             <div className="grid g3 m-one">
               {[
                 ["requests", "Post a request", "Tell local chefs what you want, your budget and when you need it."],

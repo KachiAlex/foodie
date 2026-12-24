@@ -5,7 +5,7 @@ const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
 const FROM_EMAIL = process.env.FROM_EMAIL || "noreply@foodiemarket.com";
-const FROM_NAME = process.env.FROM_NAME || "Foodie Market";
+const FROM_NAME = process.env.FROM_NAME || "ChopVela";
 
 const transporter = nodemailer.createTransport({
   host: SMTP_HOST,
@@ -15,13 +15,13 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendPasswordResetEmail(to: string, resetLink: string) {
-  const subject = "Reset your Foodie Market password";
+  const subject = "Reset your ChopVela password";
   const html = `
     <p>Hi there,</p>
-    <p>You requested a password reset for your Foodie Market account.</p>
+    <p>You requested a password reset for your ChopVela account.</p>
     <p><a href="${resetLink}">Click here to reset your password</a></p>
     <p>This link expires in 1 hour. If you did not request this, you can safely ignore this email.</p>
-    <p>— The Foodie Market Team</p>
+    <p>— The ChopVela Team</p>
   `;
 
   await transporter.sendMail({

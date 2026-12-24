@@ -38,8 +38,8 @@ app.get("/community/vendors/:id", async (req, res) => {
     let html = fs.readFileSync(indexPath, "utf8");
 
     if (vendor) {
-      const title = `${vendor.kitchenName} | Foodie Market`;
-      const description = `Check out ${vendor.kitchenName}'s delicious home-cooked meals on Foodie Market.`;
+      const title = `${vendor.kitchenName} | ChopVela`;
+      const description = `Check out ${vendor.kitchenName}'s delicious home-cooked meals on ChopVela.`;
       const image = vendor.menuItems[0]?.imageUrl || "https://foodie-marketplace.com/logo.png";
       const url = `https://foodie-marketplace.com/community/vendors/${id}`;
 
@@ -115,7 +115,7 @@ app.use(errorHandler);
 
 if (!process.env.VERCEL) {
   httpServer.listen(PORT, () => {
-    console.log(`Foodie Market API running on http://localhost:${PORT}`);
+    console.log(`ChopVela API running on http://localhost:${PORT}`);
   });
 }
 

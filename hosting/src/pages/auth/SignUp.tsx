@@ -134,7 +134,7 @@ export function SignUpPage() {
         <div className="authform">
           <div>
             <h1>Create your account</h1>
-            <p style={{ marginTop: 8 }}>Join Foodie as a buyer or home chef.</p>
+            <p style={{ marginTop: 8 }}>Join ChopVela as a buyer or home chef.</p>
           </div>
           {error ? <Notice amber icon="alert" title="Couldn't create account" desc={error} /> : null}
           <form className="stack" onSubmit={handleSubmit}>
