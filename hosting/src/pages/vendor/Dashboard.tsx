@@ -92,7 +92,7 @@ export function VendorDashboard() {
   const [chartMode, setChartMode] = useState("7 days");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const verified = user?.verificationStatus === "verified";
+  const verified = profile?.verified ?? user?.verificationStatus === "verified";
   const paused = isOnline === false;
 
   const loadSideData = useCallback(async () => {
@@ -113,6 +113,15 @@ export function VendorDashboard() {
   useEffect(() => {
     loadSideData();
   }, [loadSideData]);
+
+  useEffect(() => {
+    getVendorProfile()
+      .then((p) => {
+        setProfile(p);
+        setIsOnline(p.isOnline);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const q = searchParams.get("q");
@@ -790,7 +799,7 @@ export function VendorDashboard() {
         })()
       ) : null}
 
-      {kycOpen ? <KycModal onClose={() => setKycOpen(false)} /> : null}
+      {kycOpen ? <KycModal profile={profile} onClose={() => setKycOpen(false)} /> : null}
     </AppShell>
   );
 
@@ -861,9 +870,15 @@ function MenuItemModal({
 
 /* ── Kitchen verification (KYC) ────────────────────────────────────────── */
 
-function KycModal({ onClose }: { onClose: () => void }) {
+function KycModal({ profile, onClose }: { profile: VendorProfileView | null; onClose: () => void }) {
   const { showToast } = useToast();
-  const [form, setForm] = useState({ kitchen: "", addr: "", city: "Lagos", state: "Lagos", landmark: "" });
+  const [form, setForm] = useState({
+    kitchen: profile?.kitchenName ?? "",
+    addr: profile?.streetAddress ?? "",
+    city: profile?.city ?? "Lagos",
+    state: profile?.state ?? "Lagos",
+    landmark: profile?.landmark ?? "",
+  });
   const [photos, setPhotos] = useState<File[]>([]);
   const [idDoc, setIdDoc] = useState<File | null>(null);
   const [bill, setBill] = useState<File | null>(null);
