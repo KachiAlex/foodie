@@ -34,24 +34,25 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
-  const vendorId = req.params.id;
+  const vendorId = (req as Request & { user?: { id: string } }).user?.id as string;
   const { kitchenName, streetAddress, city, state, landmark, specialties, isOnline } = req.body;
   const existing = await prisma.vendorProfile.findUnique({ where: { userId: vendorId } });
   if (!existing) {
     res.status(404).json({ success: false, error: { message: "Vendor not found" } });
     return;
   }
+  const data: Record<string, unknown> = {};
+  if (kitchenName !== undefined) data.kitchenName = kitchenName;
+  if (streetAddress !== undefined) data.streetAddress = streetAddress;
+  if (city !== undefined) data.city = city;
+  if (state !== undefined) data.state = state;
+  if (landmark !== undefined) data.landmark = landmark;
+  if (Array.isArray(specialties)) data.specialties = specialties.map((s: unknown) => String(s).trim()).filter(Boolean);
+  if (isOnline !== undefined) data.isOnline = Boolean(isOnline);
+
   const profile = await prisma.vendorProfile.update({
     where: { userId: vendorId },
-    data: {
-      kitchenName,
-      streetAddress,
-      city,
-      state,
-      landmark,
-      specialties,
-      isOnline,
-    },
+    data,
     include: {
       user: { select: { id: true, name: true, email: true } },
       menuItems: true,
@@ -229,8 +230,11 @@ export const uploadDocument = asyncHandler(async (req: Request, res: Response) =
     return;
   }
 
-  const key = `foodie/vendors/${vendorId}/${crypto.randomUUID()}.jpg`;
-  const uploadResult = await uploadToR2(fileBase64, key, "image/jpeg");
+  const mimeMatch = /^data:([\w/+.-]+);base64,/.exec(fileBase64);
+  const contentType = mimeMatch?.[1] ?? "image/jpeg";
+  const ext = contentType.split("/")[1]?.split("+")[0] ?? "jpg";
+  const key = `foodie/vendors/${vendorId}/${crypto.randomUUID()}.${ext}`;
+  const uploadResult = await uploadToR2(fileBase64, key, contentType);
 
   const doc = await prisma.vendorDocument.create({
     data: {

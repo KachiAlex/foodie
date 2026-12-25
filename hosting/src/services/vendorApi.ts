@@ -218,3 +218,30 @@ export async function uploadVendorDocument(type: string, file: File): Promise<Up
   const fileBase64 = await fileToDataUrl(file);
   return api.post<UploadedDocument>("/vendors/documents", { type, fileBase64 });
 }
+
+export interface VendorProfileView {
+  id: string;
+  userId: string;
+  kitchenName: string;
+  streetAddress?: string | null;
+  city?: string | null;
+  state?: string | null;
+  landmark?: string | null;
+  specialties: string[];
+  verified: boolean;
+  isOnline: boolean;
+}
+
+export async function getVendorProfile(): Promise<VendorProfileView> {
+  return api.get<VendorProfileView>("/vendors/profile");
+}
+
+export async function updateVendorProfile(
+  payload: Partial<Pick<VendorProfileView, "kitchenName" | "streetAddress" | "city" | "state" | "landmark" | "specialties" | "isOnline">>
+): Promise<VendorProfileView> {
+  return api.patch<VendorProfileView>("/vendors/profile", payload);
+}
+
+export async function getVendorDocuments(): Promise<UploadedDocument[]> {
+  return api.get<UploadedDocument[]>("/vendors/documents");
+}

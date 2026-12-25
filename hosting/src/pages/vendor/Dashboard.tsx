@@ -38,7 +38,16 @@ import {
   type MyBid,
 } from "@/services/marketApi";
 import { getOffers, updateOffer, type VendorMarketOffer } from "@/services/communityApi";
-import { toggleVendorOnline, updateMenuItem, uploadVendorDocument } from "@/services/vendorApi";
+import {
+  toggleVendorOnline,
+  updateMenuItem,
+  uploadVendorDocument,
+  getVendorProfile,
+  updateVendorProfile,
+  getVendorDocuments,
+  type VendorProfileView,
+  type UploadedDocument,
+} from "@/services/vendorApi";
 import type { MenuItem, VendorOrderStage } from "@/types/domain";
 
 const PIPELINE_STAGES: VendorOrderStage["status"][] = ["New", "Cooking", "Ready", "Delivered"];
@@ -76,6 +85,10 @@ export function VendorDashboard() {
   const [menuModal, setMenuModal] = useState<MenuItem | "new" | null>(null);
   const [orderDetail, setOrderDetail] = useState<string | null>(null);
   const [kycOpen, setKycOpen] = useState(false);
+  const [profile, setProfile] = useState<VendorProfileView | null>(null);
+  const [docs, setDocs] = useState<UploadedDocument[]>([]);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({ kitchenName: "", streetAddress: "", city: "", state: "", landmark: "", specialties: "" });
   const [chartMode, setChartMode] = useState("7 days");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -105,6 +118,46 @@ export function VendorDashboard() {
     const q = searchParams.get("q");
     if (q !== null) setQuery(q);
   }, [searchParams]);
+
+  useEffect(() => {
+    if (activeTab !== "settings") return;
+    getVendorProfile()
+      .then((p) => {
+        setProfile(p);
+        setProfileForm({
+          kitchenName: p.kitchenName ?? "",
+          streetAddress: p.streetAddress ?? "",
+          city: p.city ?? "",
+          state: p.state ?? "",
+          landmark: p.landmark ?? "",
+          specialties: (p.specialties ?? []).join(", "),
+        });
+      })
+      .catch(() => {});
+    getVendorDocuments()
+      .then(setDocs)
+      .catch(() => {});
+  }, [activeTab]);
+
+  const saveProfile = async () => {
+    setSavingProfile(true);
+    try {
+      const updated = await updateVendorProfile({
+        kitchenName: profileForm.kitchenName.trim(),
+        streetAddress: profileForm.streetAddress.trim(),
+        city: profileForm.city.trim(),
+        state: profileForm.state.trim(),
+        landmark: profileForm.landmark.trim(),
+        specialties: profileForm.specialties.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setProfile(updated);
+      showToast("Kitchen profile saved.");
+    } catch {
+      showToast("Could not save profile. Try again.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const match = (...s: (string | null | undefined)[]) =>
     s.filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase());
@@ -575,14 +628,45 @@ export function VendorDashboard() {
           <PageHead title="Kitchen settings" desc="Manage your profile, verification and availability." />
           <div className="split">
             <Panel className="stack">
-              <h2>Account information</h2>
-              <Field label="Display name" defaultValue={user?.name ?? ""} />
-              <Field label="Email" type="email" defaultValue={user?.email ?? ""} />
-              <Btn
-                v="primary"
-                onClick={() => showToast("Profile updates are saved through your account service — contact support to change account details.")}
-              >
-                Save changes
+              <h2>Kitchen profile</h2>
+              <Field
+                label="Kitchen name"
+                value={profileForm.kitchenName}
+                onChange={(e) => setProfileForm((f) => ({ ...f, kitchenName: e.target.value }))}
+              />
+              <Field
+                label="Street address"
+                value={profileForm.streetAddress}
+                onChange={(e) => setProfileForm((f) => ({ ...f, streetAddress: e.target.value }))}
+              />
+              <div className="grid g2">
+                <Field
+                  label="City"
+                  value={profileForm.city}
+                  onChange={(e) => setProfileForm((f) => ({ ...f, city: e.target.value }))}
+                />
+                <Field
+                  label="State"
+                  value={profileForm.state}
+                  onChange={(e) => setProfileForm((f) => ({ ...f, state: e.target.value }))}
+                />
+              </div>
+              <Field
+                label="Landmark"
+                value={profileForm.landmark}
+                onChange={(e) => setProfileForm((f) => ({ ...f, landmark: e.target.value }))}
+              />
+              <Field
+                label="Specialties (comma separated)"
+                placeholder="Jollof, soups, grills"
+                value={profileForm.specialties}
+                onChange={(e) => setProfileForm((f) => ({ ...f, specialties: e.target.value }))}
+              />
+              <p className="tiny">
+                Account: {user?.name} — {user?.email}
+              </p>
+              <Btn v="primary" onClick={saveProfile} disabled={savingProfile || !profile}>
+                {savingProfile ? "Saving…" : "Save changes"}
               </Btn>
             </Panel>
             <Panel className="stack">
@@ -593,6 +677,21 @@ export function VendorDashboard() {
                 title={verified ? "Verified kitchen" : "Verification pending"}
                 desc={verified ? "Your submitted verification dossier has been approved." : "Your dossier is awaiting review."}
               />
+              {docs.length ? (
+                <div className="stack" style={{ gap: 6 }}>
+                  {docs.map((d) => (
+                    <div key={d.id} className="row between">
+                      <span className="tiny">{d.type.replace(/_/g, " ")}</span>
+                      <Pill
+                        label={d.status}
+                        color={d.status === "approved" ? "green" : d.status === "rejected" ? "red" : "amber"}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="tiny">No documents submitted yet.</p>
+              )}
               <div className="sep" />
               <h3>Order availability</h3>
               <p>{paused ? "Your kitchen is paused." : "Your kitchen is accepting new orders."}</p>
@@ -773,6 +872,13 @@ function KycModal({ onClose }: { onClose: () => void }) {
     if (photos.length > 6) return showToast("Choose no more than six kitchen media files");
     setSubmitting(true);
     try {
+      await updateVendorProfile({
+        kitchenName: form.kitchen.trim(),
+        streetAddress: form.addr.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        landmark: form.landmark.trim(),
+      });
       const uploads: Promise<unknown>[] = photos.map((f, i) => uploadVendorDocument(`kitchen_media_${i + 1}`, f));
       uploads.push(uploadVendorDocument("id_card", idDoc), uploadVendorDocument("utility_bill", bill));
       await Promise.all(uploads);

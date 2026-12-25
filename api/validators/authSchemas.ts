@@ -7,6 +7,7 @@ const baseSignUpSchema = z.object({
 });
 
 const vendorVerificationSchema = z.object({
+  kitchenName: z.string().min(2, "Kitchen name is required"),
   streetAddress: z.string().min(1, "Street address is required"),
   city: z.string().min(1, "City is required"),
   state: z.string().min(1, "State is required"),
@@ -22,7 +23,6 @@ export const signUpSchema = z.union([
     role: z.literal("vendor"),
     vendorVerification: vendorVerificationSchema,
   }),
-  baseSignUpSchema.extend({ role: z.literal("admin") }),
 ]);
 
 export const signInSchema = z.object({

@@ -31,6 +31,8 @@ const initialVendorState: VendorRequirementFields = {
   utilityBill: null,
 };
 
+const MAX_FILE_MB = 7;
+
 function validateVendorRequirements(details: VendorRequirementFields) {
   if (!details.kitchenName.trim()) return "Enter your kitchen or business name.";
   if (!details.streetAddress.trim()) return "Vendors must provide a house number and street.";
@@ -41,6 +43,10 @@ function validateVendorRequirements(details: VendorRequirementFields) {
   if (details.kitchenMedia.length > 6) return "Choose no more than six kitchen media files.";
   if (!details.idCardCapture) return "Attach your government-issued ID to continue.";
   if (!details.utilityBill) return "Attach a recent utility bill for address verification.";
+  const oversized = [...details.kitchenMedia, details.idCardCapture, details.utilityBill].find(
+    (f) => f && f.size > MAX_FILE_MB * 1024 * 1024
+  );
+  if (oversized) return `"${oversized!.name}" is larger than ${MAX_FILE_MB}MB. Compress or choose a smaller file.`;
   return null;
 }
 

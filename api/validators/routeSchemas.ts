@@ -90,7 +90,7 @@ export const updateVendorProfileSchema = z.object({
 
 export const uploadVendorDocumentSchema = z.object({
   type: z.string().min(1, "Document type is required"),
-  fileBase64: z.string().min(1, "File data is required"),
+  fileBase64: z.string().min(1, "File data is required").max(15_000_000, "File exceeds the 10MB limit"),
 });
 
 export const initiatePaymentSchema = z.object({

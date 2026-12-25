@@ -17,7 +17,9 @@ function signToken(user: { id: string; email: string; name: string; role: string
 }
 
 export const signUp = asyncHandler(async (req: Request, res: Response) => {
-  const { email, password, name, role, vendorVerification } = req.body;
+  const { password, name, role, vendorVerification } = req.body;
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const safeRole = role === "vendor" ? "vendor" : "buyer";
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -32,8 +34,8 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
       email,
       name,
       passwordHash,
-      role: role || "buyer",
-      verificationStatus: role === "vendor" ? "pending" : "verified",
+      role: safeRole,
+      verificationStatus: safeRole === "vendor" ? "pending" : "verified",
     },
   });
 
@@ -41,7 +43,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
     await prisma.vendorProfile.create({
       data: {
         userId: user.id,
-        kitchenName: name,
+        kitchenName: vendorVerification?.kitchenName?.trim() || name,
         streetAddress: vendorVerification?.streetAddress || "",
         city: vendorVerification?.city || "",
         state: vendorVerification?.state || "",
@@ -62,6 +64,24 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
         currency: "NGN",
       },
     });
+    // Notify admins that a vendor awaits verification
+    prisma.user
+      .findMany({ where: { role: "admin" }, select: { id: true } })
+      .then((admins) =>
+        Promise.all(
+          admins.map((admin) =>
+            prisma.notification.create({
+              data: {
+                userId: admin.id,
+                title: "New vendor awaiting verification",
+                body: `${vendorVerification?.kitchenName?.trim() || name} (${email}) has signed up and is awaiting document review.`,
+                type: "general",
+              },
+            })
+          )
+        )
+      )
+      .catch((e) => console.error("[notify admins]", e));
   }
 
   res.status(201).json({
@@ -78,7 +98,8 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const signIn = asyncHandler(async (req: Request, res: Response) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = String(req.body.email || "").trim().toLowerCase();
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
@@ -106,7 +127,7 @@ export const signIn = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const requestPasswordReset = asyncHandler(async (req: Request, res: Response) => {
-  const { email } = req.body;
+  const email = String(req.body.email || "").trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { email } });
   
   if (user) {
