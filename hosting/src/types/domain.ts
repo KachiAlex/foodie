@@ -81,6 +81,7 @@ export interface MenuItem {
   price: string;
   availability: string;
   tags: string[];
+  description?: string;
   imageUrl?: string | null;
   isFeatured?: boolean;
 }

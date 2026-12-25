@@ -36,8 +36,9 @@ function mapMenuItem(item: BackendMenuItem): MenuItem {
     id: item.id,
     name: item.name,
     price: `₦${item.price.toLocaleString()}`,
-    availability: item.category || "Available",
-    tags: item.description ? [item.description] : [],
+    availability: item.isAvailable ? "Available" : "Unavailable",
+    tags: [item.category, item.description].filter(Boolean) as string[],
+    description: item.description ?? "",
     imageUrl: item.imageUrl ?? null,
     isFeatured: item.isFeatured ?? false,
   };
@@ -58,8 +59,11 @@ function mapOpenRequest(r: BackendOpenRequest): VendorOpenRequest {
 export interface AddMenuItemPayload {
   name: string;
   price: string;
-  availability: string;
-  tags: string[];
+  description?: string;
+  category?: string;
+  imageUrl?: string;
+  isAvailable?: boolean;
+  isFeatured?: boolean;
 }
 
 export async function fetchVendorMetrics(): Promise<VendorMetric[]> {
@@ -77,13 +81,15 @@ export async function fetchMenuItems(): Promise<MenuItem[]> {
 }
 
 export async function addMenuItem(payload: AddMenuItemPayload): Promise<MenuItem> {
-  const numericPrice = Number(payload.price.replace(/[^0-9]/g, "")) || 0;
+  const numericPrice = Number(payload.price.replace(/[^0-9.]/g, "")) || 0;
   const data = await api.post<BackendMenuItem>("/vendors/menu", {
     name: payload.name,
     price: numericPrice,
-    category: payload.availability,
-    description: payload.tags.join(", "),
-    imageUrl: "",
+    category: payload.category || "",
+    description: payload.description || "",
+    imageUrl: payload.imageUrl || "",
+    ...(payload.isAvailable !== undefined && { isAvailable: payload.isAvailable }),
+    ...(payload.isFeatured !== undefined && { isFeatured: payload.isFeatured }),
   });
   return mapMenuItem(data);
 }

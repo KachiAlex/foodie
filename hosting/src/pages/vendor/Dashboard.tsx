@@ -47,6 +47,7 @@ import {
   getVendorDocuments,
   type VendorProfileView,
   type UploadedDocument,
+  type AddMenuItemPayload,
 } from "@/services/vendorApi";
 import type { MenuItem, VendorOrderStage } from "@/types/domain";
 
@@ -780,7 +781,20 @@ export function VendorDashboard() {
           item={menuModal === "new" ? null : menuModal}
           onClose={() => setMenuModal(null)}
           onSave={async (payload) => {
-            await addMenuItem(payload);
+            if (menuModal !== "new") {
+              await updateMenuItem(menuModal.id, {
+                name: payload.name,
+                description: payload.description,
+                price: Number(payload.price.replace(/[^0-9.]/g, "")) || 0,
+                category: payload.category,
+                imageUrl: payload.imageUrl,
+                isAvailable: payload.isAvailable,
+                isFeatured: payload.isFeatured,
+              });
+              refresh();
+            } else {
+              await addMenuItem(payload);
+            }
             setMenuModal(null);
           }}
         />
@@ -826,13 +840,16 @@ function MenuItemModal({
 }: {
   item: MenuItem | null;
   onClose: () => void;
-  onSave: (payload: { name: string; price: string; availability: string; tags: string[] }) => Promise<void>;
+  onSave: (payload: AddMenuItemPayload) => Promise<void>;
 }) {
   const { showToast } = useToast();
   const [name, setName] = useState(item?.name ?? "");
+  const [desc, setDesc] = useState(item?.description ?? "");
   const [price, setPrice] = useState(item?.price.replace(/[^0-9.]/g, "") ?? "");
-  const [category, setCategory] = useState(item?.tags[0] ?? "Rice & grains");
+  const [category, setCategory] = useState(item?.tags[0] ?? "Rice");
   const [availability, setAvailability] = useState(item?.availability ?? "Available");
+  const [imageUrl, setImageUrl] = useState(item?.imageUrl ?? "");
+  const [featured, setFeatured] = useState(item?.isFeatured ?? false);
   const [submitting, setSubmitting] = useState(false);
   return (
     <Modal
@@ -847,7 +864,15 @@ function MenuItemModal({
             if (!name.trim() || Number(price) <= 0) return showToast("Provide a dish name and valid price");
             setSubmitting(true);
             try {
-              await onSave({ name: name.trim(), price, availability, tags: [category] });
+              await onSave({
+                name: name.trim(),
+                price,
+                description: desc.trim(),
+                category,
+                imageUrl: imageUrl.trim(),
+                isAvailable: availability === "Available",
+                isFeatured: featured,
+              });
               onClose();
             } catch {
               showToast("Could not save menu item");
@@ -861,9 +886,15 @@ function MenuItemModal({
       }
     >
       <Field label="Dish name" placeholder="e.g. Nigerian party jollof" value={name} onChange={(e) => setName(e.target.value)} />
+      <TextArea label="Description" placeholder="What makes this dish special" value={desc} onChange={(e) => setDesc(e.target.value)} />
       <Field label="Price (₦)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
-      <SelectField label="Category" options={["Rice & grains", "Soups & swallows", "Grills", "Snacks & bites", "Other"]} value={category} onChange={(e) => setCategory(e.target.value)} />
+      <SelectField label="Category" options={["Rice", "Soups", "Swallows", "Grills", "Protein", "Snacks", "Drinks", "Other"]} value={category} onChange={(e) => setCategory(e.target.value)} />
+      <Field label="Photo URL" placeholder="https://…" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
       <SelectField label="Availability" options={["Available", "Unavailable"]} value={availability} onChange={(e) => setAvailability(e.target.value)} />
+      <label className="row gap8" style={{ alignItems: "center" }}>
+        <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+        Signature dish — shown first on the home page
+      </label>
     </Modal>
   );
 }
