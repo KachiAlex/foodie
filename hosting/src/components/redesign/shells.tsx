@@ -12,6 +12,7 @@ import {
 } from "@/components/redesign/ui";
 import { Brand } from "@/components/redesign/ui";
 import { useAuth } from "@/context/AuthContext";
+import { resendVerification } from "@/services/authApi";
 import { useApp } from "@/context/AppContext";
 import type { Role } from "@/context/RoleContext";
 import {
@@ -342,7 +343,10 @@ export function AppShell({
           </button>
           <Avatar name={user?.name ?? meta.name} onClick={() => setAccountOpen(true)} label="Account menu" />
         </header>
-        <div className="app-content">{children}</div>
+        <div className="app-content">
+          {user && user.emailVerified === false ? <EmailVerifyBanner email={user.email} /> : null}
+          {children}
+        </div>
       </main>
       <MobileBottomNav mode={role} onMore={() => setSideOpen(true)} />
 
@@ -418,5 +422,41 @@ export function AppShell({
         ) : null}
       </Modal>
     </div>
+  );
+}
+
+function EmailVerifyBanner({ email }: { email: string }) {
+  const { showToast } = useToast();
+  const [dismissed, setDismissed] = useState(false);
+  const [sending, setSending] = useState(false);
+  if (dismissed) return null;
+  const resend = async () => {
+    setSending(true);
+    try {
+      await resendVerification();
+      showToast("Verification email sent — check your inbox.");
+    } catch {
+      showToast("Could not send verification email right now.");
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Notice
+      amber
+      icon="mail"
+      title="Verify your email address"
+      desc={`We sent a confirmation link to ${email}. Verify to keep your account secure.`}
+      action={
+        <div className="row" style={{ gap: 8 }}>
+          <Btn v="outline" sm onClick={resend} disabled={sending}>
+            {sending ? "Sending…" : "Resend link"}
+          </Btn>
+          <Btn v="ghost" sm onClick={() => setDismissed(true)}>
+            Dismiss
+          </Btn>
+        </div>
+      }
+    />
   );
 }

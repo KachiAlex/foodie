@@ -33,6 +33,25 @@ export async function sendPasswordResetEmail(to: string, resetLink: string) {
   });
 }
 
+export async function sendVerificationEmail(to: string, verifyLink: string, name?: string) {
+  const subject = "Verify your ChopVela email";
+  const html = `
+    <p>Hi ${name || "there"},</p>
+    <p>Welcome to ChopVela! Please confirm this is your email address.</p>
+    <p><a href="${verifyLink}">Click here to verify your email</a></p>
+    <p>This link expires in 24 hours. If you did not create an account, you can ignore this email.</p>
+    <p>— The ChopVela Team</p>
+  `;
+
+  await transporter.sendMail({
+    from: `"${FROM_NAME}" <${FROM_EMAIL}>`,
+    to,
+    subject,
+    html,
+    text: `Verify your email: ${verifyLink}`,
+  });
+}
+
 export function isEmailConfigured(): boolean {
   return Boolean(SMTP_USER && SMTP_PASS);
 }

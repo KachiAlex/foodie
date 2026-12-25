@@ -680,12 +680,17 @@ export function VendorDashboard() {
               {docs.length ? (
                 <div className="stack" style={{ gap: 6 }}>
                   {docs.map((d) => (
-                    <div key={d.id} className="row between">
-                      <span className="tiny">{d.type.replace(/_/g, " ")}</span>
-                      <Pill
-                        label={d.status}
-                        color={d.status === "approved" ? "green" : d.status === "rejected" ? "red" : "amber"}
-                      />
+                    <div key={d.id}>
+                      <div className="row between">
+                        <span className="tiny">{d.type.replace(/_/g, " ")}</span>
+                        <Pill
+                          label={d.status}
+                          color={d.status === "approved" ? "green" : d.status === "rejected" ? "red" : "amber"}
+                        />
+                      </div>
+                      {d.status === "rejected" && d.rejectionReason ? (
+                        <p className="tiny" style={{ color: "var(--red)", marginTop: 2 }}>{d.rejectionReason}</p>
+                      ) : null}
                     </div>
                   ))}
                 </div>

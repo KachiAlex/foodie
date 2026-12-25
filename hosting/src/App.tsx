@@ -16,6 +16,9 @@ const SignInPage = lazy(() => import("@/pages/auth/SignIn").then((m) => ({ defau
 const ForgotPasswordPage = lazy(() =>
   import("@/pages/auth/ForgotPassword").then((m) => ({ default: m.ForgotPasswordPage }))
 );
+const VerifyEmailPage = lazy(() =>
+  import("@/pages/auth/VerifyEmail").then((m) => ({ default: m.VerifyEmailPage }))
+);
 const FoodCommunity = lazy(() =>
   import("@/pages/community/FoodCommunity").then((m) => ({ default: m.FoodCommunity }))
 );
@@ -60,6 +63,7 @@ export default function App() {
           <Route path="/auth/sign-up" element={<SignUpPage />} />
           <Route path="/auth/sign-in" element={<SignInPage />} />
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
           <Route path="/community" element={<FoodCommunity />} />
           <Route path="/community/buyer-market" element={<BuyerMarket />} />
           <Route path="/community/vendor-market" element={<VendorMarket />} />

@@ -6,6 +6,7 @@ export interface AuthUser {
   email: string;
   role: Role;
   verificationStatus?: "pending" | "verified";
+  emailVerified?: boolean;
   vendorVerificationId?: string;
 }
 

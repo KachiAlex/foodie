@@ -211,6 +211,7 @@ export interface UploadedDocument {
   type: string;
   url: string;
   status: string;
+  rejectionReason?: string | null;
   uploadedAt: string;
 }
 

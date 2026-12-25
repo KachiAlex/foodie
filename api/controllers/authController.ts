@@ -5,7 +5,11 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { prisma } from "../lib/prisma";
 import { getJwtSecret } from "../lib/security";
 import type { AuthUser } from "../middleware/auth";
-import { isEmailConfigured, sendPasswordResetEmail } from "../services/emailService";
+import {
+  isEmailConfigured,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} from "../services/emailService";
 
 const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRES_IN = "7d";
@@ -14,6 +18,20 @@ function signToken(user: { id: string; email: string; name: string; role: string
   return jwt.sign({ id: user.id, email: user.email, name: user.name, role: user.role }, JWT_SECRET, {
     expiresIn: JWT_EXPIRES_IN,
   });
+}
+
+function sendVerifyEmail(user: { id: string; email: string; name: string }) {
+  if (!isEmailConfigured()) {
+    console.log(`[email] SMTP not configured — skipping verification email for ${user.email}`);
+    return;
+  }
+  const token = jwt.sign({ id: user.id, email: user.email, purpose: "verify-email" }, JWT_SECRET, {
+    expiresIn: "24h",
+  });
+  const link = `${process.env.FRONTEND_URL ?? "https://chopvela.com.ng"}/auth/verify-email?token=${token}`;
+  sendVerificationEmail(user.email, link, user.name).catch((e) =>
+    console.error("[verify email]", e)
+  );
 }
 
 export const signUp = asyncHandler(async (req: Request, res: Response) => {
@@ -75,7 +93,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
                 userId: admin.id,
                 title: "New vendor awaiting verification",
                 body: `${vendorVerification?.kitchenName?.trim() || name} (${email}) has signed up and is awaiting document review.`,
-                type: "general",
+                type: "vendor_verification",
               },
             })
           )
@@ -83,6 +101,8 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
       )
       .catch((e) => console.error("[notify admins]", e));
   }
+
+  sendVerifyEmail(user);
 
   res.status(201).json({
     success: true,
@@ -92,6 +112,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response) => {
       name: user.name,
       role: user.role,
       verificationStatus: user.verificationStatus,
+      emailVerified: user.emailVerified,
       token: signToken({ id: user.id, email: user.email, name: user.name, role: user.role }),
     },
   });
@@ -121,9 +142,46 @@ export const signIn = asyncHandler(async (req: Request, res: Response) => {
       name: user.name,
       role: user.role,
       verificationStatus: user.verificationStatus,
+      emailVerified: user.emailVerified,
       token: signToken({ id: user.id, email: user.email, name: user.name, role: user.role }),
     },
   });
+});
+
+export const verifyEmail = asyncHandler(async (req: Request, res: Response) => {
+  const { token } = req.body;
+  let payload;
+  try {
+    payload = jwt.verify(token, JWT_SECRET) as { id: string; purpose?: string };
+  } catch {
+    res.status(400).json({ success: false, error: { message: "Invalid or expired verification link" } });
+    return;
+  }
+  if (payload.purpose !== "verify-email") {
+    res.status(400).json({ success: false, error: { message: "Invalid verification link" } });
+    return;
+  }
+  await prisma.user.update({ where: { id: payload.id }, data: { emailVerified: true } });
+  res.json({ success: true, data: { message: "Email verified successfully" } });
+});
+
+export const resendVerification = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user;
+  if (!authUser) {
+    res.status(401).json({ success: false, error: { message: "Unauthorized" } });
+    return;
+  }
+  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+  if (!user) {
+    res.status(404).json({ success: false, error: { message: "User not found" } });
+    return;
+  }
+  if (user.emailVerified) {
+    res.json({ success: true, data: { message: "Email already verified" } });
+    return;
+  }
+  sendVerifyEmail(user);
+  res.json({ success: true, data: { message: "Verification email sent" } });
 });
 
 export const requestPasswordReset = asyncHandler(async (req: Request, res: Response) => {

@@ -234,7 +234,7 @@ export const getVendorDocuments = asyncHandler(async (req: Request, res: Respons
 export const approveDocument = asyncHandler(async (req: Request, res: Response) => {
   const doc = await prisma.vendorDocument.update({
     where: { id: req.params.id },
-    data: { status: "approved" },
+    data: { status: "approved", rejectionReason: null },
     include: {
       vendor: { include: { user: { select: { id: true, name: true, email: true } } } },
     },
@@ -254,7 +254,7 @@ export const rejectDocument = asyncHandler(async (req: Request, res: Response) =
   const { reason } = req.body;
   const doc = await prisma.vendorDocument.update({
     where: { id: req.params.id },
-    data: { status: "rejected" },
+    data: { status: "rejected", rejectionReason: reason || null },
     include: {
       vendor: { include: { user: { select: { id: true, name: true, email: true } } } },
     },

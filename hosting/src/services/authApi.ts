@@ -7,6 +7,7 @@ interface AuthResponse {
   name: string;
   role: AuthUser["role"];
   token: string;
+  emailVerified?: boolean;
 }
 
 function toAuthUser(data: AuthResponse, status?: "pending" | "verified"): AuthUser {
@@ -16,6 +17,7 @@ function toAuthUser(data: AuthResponse, status?: "pending" | "verified"): AuthUs
     email: data.email,
     role: data.role,
     verificationStatus: status,
+    emailVerified: data.emailVerified,
   };
 }
 
@@ -48,4 +50,12 @@ export async function requestPasswordReset(email: string): Promise<{ message: st
 export async function resetPassword(token: string, password: string): Promise<{ message: string }> {
   const data = await api.post<{ message: string }>("/auth/reset-password", { token, password });
   return data;
+}
+
+export async function verifyEmail(token: string): Promise<{ message: string }> {
+  return api.post<{ message: string }>("/auth/verify-email", { token });
+}
+
+export async function resendVerification(): Promise<{ message: string }> {
+  return api.post<{ message: string }>("/auth/resend-verification", {});
 }

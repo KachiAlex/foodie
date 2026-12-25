@@ -116,7 +116,11 @@ export function SignUpPage() {
         }
       }
 
-      showToast(`Welcome aboard! Redirecting to your ${registered.role} hub.`);
+      showToast(
+        registered.emailVerified === false
+          ? "Welcome aboard! Check your inbox to verify your email address."
+          : `Welcome aboard! Redirecting to your ${registered.role} hub.`
+      );
       navigate(`/dashboard/${registered.role}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to sign up");

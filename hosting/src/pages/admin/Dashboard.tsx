@@ -898,6 +898,8 @@ function VendorDossierModal({
   const [flagging, setFlagging] = useState(false);
   const [documents, setDocuments] = useState<VendorDocument[]>(vendor.documents ?? []);
   const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const handleFlag = async () => {
     if (flagging) return;
@@ -926,12 +928,14 @@ function VendorDossierModal({
     }
   };
 
-  const handleRejectDoc = async (docId: string) => {
+  const handleRejectDoc = async (docId: string, reason?: string) => {
     if (reviewingDocId) return;
     setReviewingDocId(docId);
     try {
-      await rejectDocument(docId, "Does not meet requirements");
+      await rejectDocument(docId, reason || undefined);
       setDocuments((prev) => prev.map((d) => (d.id === docId ? { ...d, status: "rejected" } : d)));
+      setRejectingId(null);
+      setRejectReason("");
       showToast("Document rejected.");
     } catch {
       showToast("Failed to reject document.");
@@ -988,14 +992,34 @@ function VendorDossierModal({
             </div>
             <Status s={doc.status} />
             {doc.status === "pending" ? (
-              <>
-                <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => handleApproveDoc(doc.id)}>
-                  Approve
-                </Btn>
-                <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => handleRejectDoc(doc.id)}>
-                  Reject
-                </Btn>
-              </>
+              rejectingId === doc.id ? (
+                <div className="stack" style={{ flexBasis: "100%", gap: 6 }}>
+                  <textarea
+                    className="input"
+                    placeholder="Reason for rejection (visible to the vendor)"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    rows={2}
+                  />
+                  <div className="row">
+                    <Btn v="danger" sm disabled={reviewingDocId === doc.id} onClick={() => handleRejectDoc(doc.id, rejectReason)}>
+                      Confirm reject
+                    </Btn>
+                    <Btn v="ghost" sm onClick={() => { setRejectingId(null); setRejectReason(""); }}>
+                      Cancel
+                    </Btn>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => handleApproveDoc(doc.id)}>
+                    Approve
+                  </Btn>
+                  <Btn v="outline" sm disabled={reviewingDocId === doc.id} onClick={() => setRejectingId(doc.id)}>
+                    Reject
+                  </Btn>
+                </>
+              )
             ) : null}
           </div>
         ))
