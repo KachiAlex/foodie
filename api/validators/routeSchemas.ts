@@ -76,6 +76,8 @@ export const addMenuItemSchema = z.object({
   price: z.coerce.number().nonnegative("Price must be a non-negative number"),
   category: z.string().optional(),
   imageUrl: z.string().url().optional().or(z.literal("")),
+  isAvailable: z.boolean().optional(),
+  isFeatured: z.boolean().optional(),
 });
 
 export const updateVendorProfileSchema = z.object({
