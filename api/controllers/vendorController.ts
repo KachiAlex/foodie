@@ -106,7 +106,7 @@ export const getMenu = asyncHandler(async (req: Request, res: Response) => {
 
 export const addMenuItem = asyncHandler(async (req: Request, res: Response) => {
   const vendorId = (req.params.id || (req as Request & { user?: { id: string } }).user?.id) as string;
-  const { name, description, price, category, imageUrl } = req.body;
+  const { name, description, price, category, imageUrl, isAvailable, isFeatured } = req.body;
 
   const profile = await prisma.vendorProfile.findUnique({
     where: { userId: vendorId },
@@ -124,6 +124,8 @@ export const addMenuItem = asyncHandler(async (req: Request, res: Response) => {
       price: Number(price) || 0,
       category,
       imageUrl,
+      ...(isAvailable !== undefined && { isAvailable: Boolean(isAvailable) }),
+      ...(isFeatured !== undefined && { isFeatured: Boolean(isFeatured) }),
     },
   });
   res.status(201).json({ success: true, data: item });
