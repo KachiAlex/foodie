@@ -481,3 +481,16 @@ enum SlotStatus {
   refunded
   cancelled
 }
+
+// ===================== ANALYTICS =====================
+
+model PageView {
+  id        String   @id @default(cuid())
+  event     String   @default("pageview")
+  path      String
+  referrer  String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@map("page_views")
+}

@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -50,6 +51,7 @@ function toChef(v: CommunityVendor): ChefLike {
 }
 
 export function VendorMarket() {
+  usePageMeta("Browse Local Chefs & Dishes", "Explore verified home chefs and signature dishes near you on ChopVela. Order authentic Nigerian home-cooked meals with escrow protection.");
   const [searchParams] = useSearchParams();
   const [vendors, setVendors] = useState<CommunityVendor[]>([]);
   const [loading, setLoading] = useState(true);

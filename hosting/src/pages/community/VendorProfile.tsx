@@ -5,6 +5,7 @@ import { Btn, Crumb, Empty, Food, Ic, Panel, Pill, SectionHead, TextLink } from 
 import { DishCard, imgFor, type DishLike } from "@/components/redesign/cards";
 import { useToast } from "@/context/ToastContext";
 import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { getVendorReviews, type Review } from "@/services/reviewApi";
 
 export function VendorProfile() {
@@ -18,6 +19,11 @@ export function VendorProfile() {
   const vendor = useMemo(
     () => vendors.find((v) => v.userId === id || v.id === id) ?? null,
     [vendors, id]
+  );
+
+  usePageMeta(
+    vendor ? vendor.kitchenName : "Chef Profile",
+    vendor ? `${vendor.kitchenName} - verified home chef on ChopVela serving authentic home-cooked meals.` : undefined
   );
 
   useEffect(() => {

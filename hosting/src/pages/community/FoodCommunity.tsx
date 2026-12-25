@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
 import { Btn, IconBox, PageHead } from "@/components/redesign/ui";
@@ -11,6 +12,7 @@ const MODULES: { icon: IconName; title: string; desc: string; to: string }[] = [
 ];
 
 export function FoodCommunity() {
+  usePageMeta("Food Community", "Connect with chefs and food lovers in your neighborhood on ChopVela.");
   const navigate = useNavigate();
   return (
     <PublicShell>

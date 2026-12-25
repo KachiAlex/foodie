@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -38,6 +39,7 @@ import {
 import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
 
 export function FoodCircles() {
+  usePageMeta("Food Circles", "Join group food orders with your community on ChopVela and save together.");
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();

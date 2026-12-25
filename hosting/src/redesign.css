@@ -46,12 +46,12 @@ html{scroll-behavior:smooth;scroll-padding-top:112px}body{overflow-x:hidden}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.route-motion,.route-motion *,.modal,.modal-body,.overlay,.toast,.toast *, .reveal-on-scroll,.headericon .red-dot,.fav .liked-mark{animation:none!important;transition:none!important;opacity:1!important;transform:none!important}.foodcard:hover,.ticket:hover,.bidoption:hover{transform:none}.route-motion .bar,.route-motion .track span{transform:none!important}}
 
 .food{background-size:cover;background-position:center;background-color:#dedbce}
-.food.f0{background-image:url(/redesign/food-0.jpg)}
-.food.f1{background-image:url(/redesign/food-1.jpg)}
-.food.f2{background-image:url(/redesign/food-2.jpg)}
-.food.f3{background-image:url(/redesign/food-3.jpg)}
-.food.f4{background-image:url(/redesign/food-4.jpg)}
-.food.f5{background-image:url(/redesign/food-5.jpg)}
+.food.f0{background-image:url(/redesign/food-0.webp)}
+.food.f1{background-image:url(/redesign/food-1.webp)}
+.food.f2{background-image:url(/redesign/food-2.webp)}
+.food.f3{background-image:url(/redesign/food-3.webp)}
+.food.f4{background-image:url(/redesign/food-4.webp)}
+.food.f5{background-image:url(/redesign/food-5.webp)}
 
 /* ── App-specific adjustments (React Router uses anchors) ── */
 .navlinks a{background:none;border:0;font-weight:550;color:#526056;padding:8px 0;cursor:pointer}

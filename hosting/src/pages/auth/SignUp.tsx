@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -44,6 +45,7 @@ function validateVendorRequirements(details: VendorRequirementFields) {
 }
 
 export function SignUpPage() {
+  usePageMeta("Create an Account", "Join ChopVela - order authentic home-cooked meals or sell your dishes as a verified home chef.");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const initialRole = (params.get("role") as Role | null) ?? "buyer";

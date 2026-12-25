@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -6,6 +7,7 @@ import { requestPasswordReset, resetPassword } from "@/services/authApi";
 import { useToast } from "@/context/ToastContext";
 
 export function ForgotPasswordPage() {
+  usePageMeta("Reset Password");
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [step, setStep] = useState<"request" | "reset">("request");

@@ -1,3 +1,4 @@
+import { usePageMeta } from "../hooks/usePageMeta";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -48,6 +49,7 @@ export function toLandingDish(v: CommunityVendor, itemIndex: number, img: number
 }
 
 export function LandingPage() {
+  usePageMeta();
   const navigate = useNavigate();
   const [vendors, setVendors] = useState<CommunityVendor[]>([]);
   const [category, setCategory] = useState("All");

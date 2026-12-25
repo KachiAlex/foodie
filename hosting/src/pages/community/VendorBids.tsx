@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -11,6 +12,7 @@ import { fetchMyBids, fetchMarketRequests, updateBid, type MarketRequest, type M
 import { useFmt } from "@/components/redesign/ui";
 
 export function VendorBids() {
+  usePageMeta("Buyer Requests");
   const { user } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();

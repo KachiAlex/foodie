@@ -284,10 +284,31 @@ export function Avatar({ name, sm, onClick, label }: { name: string; sm?: boolea
 /* Deterministic food image: uses real url when provided, else one of the
    packaged photos chosen by index. */
 export function Food({ img, url, className = "", label }: { img?: number; url?: string | null; className?: string; label?: string }) {
-  const style = url ? { backgroundImage: `url(${url})` } : undefined;
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const style = url && visible ? { backgroundImage: `url(${url})` } : undefined;
   return (
     <div
-      className={`food f${img ?? 0} ${className}`}
+      ref={ref}
+      className={`food ${visible ? `f${img ?? 0}` : ""} ${className}`}
       role="img"
       aria-label={label ?? "Nigerian food and chef photography"}
       style={style}

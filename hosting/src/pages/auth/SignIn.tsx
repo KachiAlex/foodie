@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -5,6 +6,7 @@ import { Btn, Field, Notice, TextLink } from "@/components/redesign/ui";
 import { useAuth } from "@/context/AuthContext";
 
 export function SignInPage() {
+  usePageMeta("Sign In");
   const navigate = useNavigate();
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");

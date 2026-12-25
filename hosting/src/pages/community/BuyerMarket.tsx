@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -84,6 +85,7 @@ export function toProposal(bid: MarketBid): ProposalOption {
 }
 
 export function BuyerMarket() {
+  usePageMeta("Food Requests & Proposals", "Post a food request and receive proposals from verified home chefs on ChopVela.");
   const { user } = useAuth();
   const { acceptBid, refresh } = useApp();
   const { showToast } = useToast();

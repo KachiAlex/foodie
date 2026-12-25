@@ -5,6 +5,7 @@ import { Btn, Crumb, Empty, Food, Ic, Notice, Pill, SectionHead, TextLink, useFm
 import { DishCard, imgFor, type DishLike } from "@/components/redesign/cards";
 import { RequestDishModal } from "@/components/redesign/modals";
 import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
 export function DishDetails() {
   const { id } = useParams();
@@ -28,6 +29,11 @@ export function DishDetails() {
     }
     return null;
   }, [vendors, id]);
+
+  usePageMeta(
+    found ? `${found.item.name} by ${found.vendor.kitchenName}` : "Dish",
+    found?.item.description ?? undefined
+  );
 
   const others = useMemo(() => {
     const out: DishLike[] = [];

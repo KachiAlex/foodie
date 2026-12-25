@@ -1,4 +1,6 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { useAnalytics } from "@/hooks/useAnalytics";
 import { LandingPage } from "@/pages/Landing";
 import { DashboardLanding } from "@/pages/DashboardLanding";
 import { DashboardGuard } from "@/pages/DashboardGuard";
@@ -16,9 +18,19 @@ import { VendorBids } from "@/pages/community/VendorBids";
 import { TasteMatch } from "@/pages/community/TasteMatch";
 import { FoodCircles } from "@/pages/community/FoodCircles";
 
+function RouteTracker() {
+  const location = useLocation();
+  const { track } = useAnalytics();
+  useEffect(() => {
+    track("pageview", { path: location.pathname + location.search });
+  }, [location.pathname, location.search, track]);
+  return null;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
+      <RouteTracker />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth/sign-up" element={<SignUpPage />} />

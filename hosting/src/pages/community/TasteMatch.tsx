@@ -1,3 +1,4 @@
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PublicShell } from "@/components/redesign/shells";
@@ -6,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getMatchedVendors, type VendorMatchScore } from "@/services/tasteMatchApi";
 
 export function TasteMatch() {
+  usePageMeta("Taste Match", "Discover dishes that match your taste on ChopVela.");
   const navigate = useNavigate();
   const { user } = useAuth();
   const [matches, setMatches] = useState<VendorMatchScore[]>([]);

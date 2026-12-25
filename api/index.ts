@@ -19,47 +19,175 @@ app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 // Dynamic Meta Tags for Social Sharing (Reach)
+function injectMeta(
+  html: string,
+  meta: { title: string; description: string; image: string; url: string; jsonLd?: object }
+): string {
+  let out = html
+    .replace(/<title>.*?<\/title>/g, `<title>${meta.title}</title>`)
+    .replace(/<meta name="description" content=".*?" \/>/g, `<meta name="description" content="${meta.description}" />`)
+    .replace(/<meta property="og:title" content=".*?" \/>/g, `<meta property="og:title" content="${meta.title}" />`)
+    .replace(/<meta property="og:description" content=".*?" \/>/g, `<meta property="og:description" content="${meta.description}" />`)
+    .replace(/<meta property="og:image" content=".*?" \/>/g, `<meta property="og:image" content="${meta.image}" />`)
+    .replace(/<meta property="og:url" content=".*?" \/>/g, `<meta property="og:url" content="${meta.url}" />`)
+    .replace(/<meta property="twitter:title" content=".*?" \/>/g, `<meta property="twitter:title" content="${meta.title}" />`)
+    .replace(/<meta property="twitter:description" content=".*?" \/>/g, `<meta property="twitter:description" content="${meta.description}" />`)
+    .replace(/<meta property="twitter:image" content=".*?" \/>/g, `<meta property="twitter:image" content="${meta.image}" />`);
+  if (meta.jsonLd) {
+    out = out.replace(
+      "</head>",
+      `<script type="application/ld+json">${JSON.stringify(meta.jsonLd)}</script>\n  </head>`
+    );
+  }
+  return out;
+}
+
+function serveMetaPage(res: Response, build: (html: string) => string) {
+  const indexPath = path.join(process.cwd(), "hosting/dist/index.html");
+  try {
+    const html = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, "utf8") : "";
+    res.send(build(html));
+  } catch {
+    res.sendFile(indexPath);
+  }
+}
+
 app.get("/community/vendors/:id", async (req, res) => {
   const { id } = req.params;
   try {
-    const vendor = await prisma.vendorProfile.findUnique({
-      where: { id },
-      include: { 
+    const vendor = await prisma.vendorProfile.findFirst({
+      where: { OR: [{ id }, { userId: id }] },
+      include: {
         user: { select: { name: true } },
-        menuItems: { take: 1, select: { imageUrl: true } }
-      }
+        menuItems: { take: 1, select: { imageUrl: true } },
+        _count: { select: { reviews: true } },
+      },
     });
 
-    const indexPath = path.join(process.cwd(), "hosting/dist/index.html");
-    if (!fs.existsSync(indexPath)) {
-      return res.sendFile(indexPath); // Fallback to normal if file doesn't exist
-    }
-
-    let html = fs.readFileSync(indexPath, "utf8");
-
-    if (vendor) {
+    serveMetaPage(res, (html) => {
+      if (!vendor) return html;
       const title = `${vendor.kitchenName} | ChopVela`;
       const description = `Check out ${vendor.kitchenName}'s delicious home-cooked meals on ChopVela.`;
       const image = vendor.menuItems[0]?.imageUrl || "https://chopvela.com.ng/logo.png";
       const url = `https://chopvela.com.ng/community/vendors/${id}`;
-
-      html = html
-        .replace(/<title>.*?<\/title>/g, `<title>${title}</title>`)
-        .replace(/<meta property="og:title" content=".*?" \/>/g, `<meta property="og:title" content="${title}" />`)
-        .replace(/<meta property="og:description" content=".*?" \/>/g, `<meta property="og:description" content="${description}" />`)
-        .replace(/<meta property="og:image" content=".*?" \/>/g, `<meta property="og:image" content="${image}" />`)
-        .replace(/<meta property="og:url" content=".*?" \/>/g, `<meta property="og:url" content="${url}" />`)
-        .replace(/<meta property="twitter:title" content=".*?" \/>/g, `<meta property="twitter:title" content="${title}" />`)
-        .replace(/<meta property="twitter:description" content=".*?" \/>/g, `<meta property="twitter:description" content="${description}" />`)
-        .replace(/<meta property="twitter:image" content=".*?" \/>/g, `<meta property="twitter:image" content="${image}" />`);
-    }
-
-    res.send(html);
+      const jsonLd: Record<string, unknown> = {
+        "@context": "https://schema.org",
+        "@type": "FoodEstablishment",
+        name: vendor.kitchenName,
+        url,
+        image,
+        servesCuisine: "Nigerian",
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: vendor.city ?? "Lagos",
+          addressRegion: vendor.state ?? undefined,
+          addressCountry: "NG",
+        },
+      };
+      if (vendor.rating > 0 && vendor._count.reviews > 0) {
+        jsonLd.aggregateRating = {
+          "@type": "AggregateRating",
+          ratingValue: vendor.rating,
+          reviewCount: vendor._count.reviews,
+        };
+      }
+      return injectMeta(html, { title, description, image, url, jsonLd });
+    });
   } catch (error) {
     console.error("[Dynamic Tags Error]", error);
-    const indexPath = path.join(process.cwd(), "hosting/dist/index.html");
-    res.sendFile(indexPath);
+    res.sendFile(path.join(process.cwd(), "hosting/dist/index.html"));
   }
+});
+
+app.get("/community/dishes/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    const item = await prisma.menuItem.findUnique({
+      where: { id },
+      include: { vendor: { select: { kitchenName: true, id: true } } },
+    });
+
+    serveMetaPage(res, (html) => {
+      if (!item) return html;
+      const title = `${item.name} by ${item.vendor.kitchenName} | ChopVela`;
+      const description =
+        item.description ||
+        `Order ${item.name} freshly prepared by ${item.vendor.kitchenName} on ChopVela.`;
+      const image = item.imageUrl || "https://chopvela.com.ng/logo.png";
+      const url = `https://chopvela.com.ng/community/dishes/${id}`;
+      const jsonLd = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: item.name,
+        description,
+        image,
+        brand: { "@type": "Brand", name: item.vendor.kitchenName },
+        offers: {
+          "@type": "Offer",
+          url,
+          price: Number(item.price),
+          priceCurrency: "NGN",
+          availability: item.isAvailable
+            ? "https://schema.org/InStock"
+            : "https://schema.org/OutOfStock",
+        },
+      };
+      return injectMeta(html, { title, description, image, url, jsonLd });
+    });
+  } catch (error) {
+    console.error("[Dish Meta Error]", error);
+    res.sendFile(path.join(process.cwd(), "hosting/dist/index.html"));
+  }
+});
+
+app.get("/sitemap.xml", async (_req, res) => {
+  const base = "https://chopvela.com.ng";
+  try {
+    const [vendors, items] = await Promise.all([
+      prisma.vendorProfile.findMany({ where: { verified: true }, select: { userId: true, id: true } }),
+      prisma.menuItem.findMany({ where: { isAvailable: true }, select: { id: true } }),
+    ]);
+    const statics = [
+      { loc: "/", priority: "1.0", freq: "weekly" },
+      { loc: "/community", priority: "0.8", freq: "weekly" },
+      { loc: "/community/vendor-market", priority: "0.9", freq: "daily" },
+      { loc: "/community/buyer-market", priority: "0.8", freq: "daily" },
+      { loc: "/community/circles", priority: "0.7", freq: "weekly" },
+      { loc: "/community/taste-match", priority: "0.6", freq: "weekly" },
+      { loc: "/auth/sign-up", priority: "0.5", freq: "monthly" },
+    ];
+    const urls = [
+      ...statics.map((s) => `  <url><loc>${base}${s.loc}</loc><changefreq>${s.freq}</changefreq><priority>${s.priority}</priority></url>`),
+      ...vendors.map((v) => `  <url><loc>${base}/community/vendors/${v.userId}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`),
+      ...items.map((i) => `  <url><loc>${base}/community/dishes/${i.id}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`),
+    ];
+    res
+      .type("application/xml")
+      .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`);
+  } catch (error) {
+    console.error("[Sitemap Error]", error);
+    res.status(500).send("Sitemap unavailable");
+  }
+});
+
+app.use(helmet());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use(setupCors());
+
+app.post("/api/track", (req, res) => {
+  const { event, path: p, referrer } = req.body ?? {};
+  prisma.pageView
+    .create({
+      data: {
+        event: typeof event === "string" ? event.slice(0, 64) : "pageview",
+        path: typeof p === "string" ? p.slice(0, 255) : "/",
+        referrer: typeof referrer === "string" ? referrer.slice(0, 255) : null,
+        userAgent: (req.headers["user-agent"] ?? "").slice(0, 255),
+      },
+    })
+    .catch((e) => console.error("[track]", e));
+  res.status(204).end();
 });
 
 const authLimiter = rateLimit({
@@ -86,11 +214,6 @@ const apiLimiter = rateLimit({
   skip: (req) => req.path === "/api/health",
   message: { success: false, error: { message: "Too many requests. Please try again later." } },
 });
-
-app.use(helmet());
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
-app.use(setupCors());
 
 // Request logging (skip health checks to reduce noise)
 app.use((req: Request, _res: Response, next: () => void) => {
