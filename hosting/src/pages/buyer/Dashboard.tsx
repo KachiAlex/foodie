@@ -16,7 +16,7 @@ import {
   Timeline,
   useFmt,
 } from "@/components/redesign/ui";
-import { ChefCard, imgFor, type ChefLike } from "@/components/redesign/cards";
+import { ChefCard, DishCard, imgFor, type ChefLike } from "@/components/redesign/cards";
 import {
   CompareBidsModal,
   CounterBidModal,
@@ -30,6 +30,8 @@ import { useApp } from "@/context/AppContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { counterBid, rejectBid } from "@/services/marketApi";
+import { fetchFavorites, type FavoritesData } from "@/services/favoritesApi";
+import { reorderOrder } from "@/services/orderApi";
 import { listVendors } from "@/services/vendorApi";
 import type { FeaturedVendor } from "@/services/vendorApi";
 import type { BuyerRequest, VendorBid } from "@/types/domain";
@@ -57,6 +59,26 @@ export function BuyerDashboard() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [chartMode, setChartMode] = useState("7 days");
   const [busy, setBusy] = useState(false);
+  const [favs, setFavs] = useState<FavoritesData | null>(null);
+  const [reordering, setReordering] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchFavorites().then(setFavs).catch(() => {});
+  }, []);
+
+  const handleReorder = async (orderId: string) => {
+    setReordering(orderId);
+    try {
+      await reorderOrder(orderId);
+      showToast("Request reposted — your chef was notified");
+      refresh();
+      navigate("/dashboard/buyer?tab=requests");
+    } catch {
+      showToast("Could not reorder this meal");
+    } finally {
+      setReordering(null);
+    }
+  };
 
   useEffect(() => {
     listVendors().then(setVendors).catch(() => {});
@@ -260,6 +282,54 @@ export function BuyerDashboard() {
               onReview={(r) => setCompareRequest(r)}
             />
           </div>
+          {favs && (favs.vendors.length > 0 || favs.dishes.length > 0) ? (
+            <div className="sectiongap-lg">
+              <SectionHead title="Saved" desc="Your favourite kitchens and dishes" />
+              {favs.vendors.length ? (
+                <div className="grid g3 m-one">
+                  {favs.vendors.map((v) => (
+                    <ChefCard
+                      key={v.id}
+                      saved
+                      chef={{
+                        id: v.userId,
+                        profileId: v.id,
+                        name: v.kitchenName,
+                        loc: v.city || "Lagos",
+                        special: v.specialties.join(" · ") || "Home kitchen",
+                        verified: true,
+                        items: v.menuItems,
+                      }}
+                      onSavedChange={(_, s) => !s && setFavs({ ...favs, vendors: favs.vendors.filter((x) => x.id !== v.id) })}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {favs.dishes.length ? (
+                <div className="grid g3 m-one" style={{ marginTop: 14 }}>
+                  {favs.dishes.map((d) => (
+                    <DishCard
+                      key={d.id}
+                      saved
+                      dish={{
+                        id: d.id,
+                        name: d.name,
+                        chef: d.vendor.kitchenName,
+                        vendorId: d.vendor.userId,
+                        price: d.price,
+                        cat: d.category || "Other",
+                        imageUrl: d.imageUrl,
+                        desc: d.description ?? "",
+                        loc: "",
+                        available: d.isAvailable,
+                      }}
+                      onSavedChange={(_, s) => !s && setFavs({ ...favs, dishes: favs.dishes.filter((x) => x.id !== d.id) })}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <div className="sectiongap-lg">
             <SectionHead title="Discover kitchens" desc="Find your next favourite home chef" action={<Btn v="ghost" onClick={() => navigate("/community/vendor-market")}>Explore all →</Btn>} />
             <div className="grid g3 m-one">
@@ -340,11 +410,18 @@ export function BuyerDashboard() {
                 <td data-label="Amount" className="price">{fmt(o.amount)}</td>
                 <td data-label="Status"><Status s={o.status} /></td>
                 <td data-label="Action">
-                  {o.status === "Delivered" ? (
-                    <Btn v="outline" sm onClick={() => setReviewOrderId(o.id)}>Rate meal</Btn>
-                  ) : (
-                    <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
-                  )}
+                  <span className="row gap8">
+                    {o.status === "Delivered" ? (
+                      <>
+                        <Btn v="outline" sm onClick={() => setReviewOrderId(o.id)}>Rate meal</Btn>
+                        <Btn v="primary" sm disabled={reordering === o.id} onClick={() => handleReorder(o.id)}>
+                          {reordering === o.id ? "Reposting…" : "Order again"}
+                        </Btn>
+                      </>
+                    ) : (
+                      <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                    )}
+                  </span>
                 </td>
               </tr>
             ))}

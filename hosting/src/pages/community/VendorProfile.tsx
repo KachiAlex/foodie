@@ -4,7 +4,9 @@ import { PublicShell } from "@/components/redesign/shells";
 import { Btn, Crumb, Empty, Food, Ic, Panel, Pill, SectionHead, TextLink } from "@/components/redesign/ui";
 import { DishCard, imgFor, type DishLike } from "@/components/redesign/cards";
 import { useToast } from "@/context/ToastContext";
+import { useAuth } from "@/context/AuthContext";
 import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
+import { fetchFavorites, saveVendor, unsaveVendor } from "@/services/favoritesApi";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { getVendorReviews, type Review } from "@/services/reviewApi";
 
@@ -15,6 +17,8 @@ export function VendorProfile() {
   const [vendors, setVendors] = useState<CommunityVendor[]>([]);
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const [saved, setSaved] = useState(false);
 
   const vendor = useMemo(
     () => vendors.find((v) => v.userId === id || v.id === id) ?? null,
@@ -38,7 +42,12 @@ export function VendorProfile() {
     getVendorReviews(vendor.id)
       .then(setReviews)
       .catch(() => setReviews([]));
-  }, [vendor?.id]);
+    if (user) {
+      fetchFavorites()
+        .then((f) => setSaved(f.vendors.some((v) => v.id === vendor.id)))
+        .catch(() => {});
+    }
+  }, [vendor?.id, user]);
 
   const dishes: DishLike[] = useMemo(
     () =>
@@ -104,18 +113,39 @@ export function VendorProfile() {
             <span>{loc}</span>
           </div>
         </div>
-        <Btn
-          v="outline"
-          sm
-          onClick={() => {
-            navigator.clipboard
-              ?.writeText(window.location.href)
-              .then(() => showToast("Profile link copied"))
-              .catch(() => showToast("Use your browser address bar to share this profile"));
-          }}
-        >
-          Copy profile link
-        </Btn>
+        <span className="row gap8">
+          <Btn
+            v="outline"
+            sm
+            icon="heart"
+            onClick={async () => {
+              if (!user) return showToast("Sign in to save kitchens");
+              const next = !saved;
+              setSaved(next);
+              try {
+                await (next ? saveVendor(vendor.id) : unsaveVendor(vendor.id));
+                showToast(next ? "Kitchen saved to favourites" : "Kitchen removed from favourites");
+              } catch {
+                setSaved(!next);
+                showToast("Could not update favourites");
+              }
+            }}
+          >
+            {saved ? "Saved" : "Save kitchen"}
+          </Btn>
+          <Btn
+            v="outline"
+            sm
+            onClick={() => {
+              navigator.clipboard
+                ?.writeText(window.location.href)
+                .then(() => showToast("Profile link copied"))
+                .catch(() => showToast("Use your browser address bar to share this profile"));
+            }}
+          >
+            Copy profile link
+          </Btn>
+        </span>
       </div>
       <div className="split sectiongap">
         <div>

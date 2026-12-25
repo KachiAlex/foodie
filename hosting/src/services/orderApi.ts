@@ -172,6 +172,10 @@ export async function updateVendorOrderStatus(
   return mapVendorOrder(data);
 }
 
+export async function reorderOrder(orderId: string): Promise<void> {
+  await api.post(`/orders/${orderId}/reorder`, {});
+}
+
 export async function createVendorOrder(_order: Omit<VendorOrderStage, "id">): Promise<VendorOrderStage> {
   const data = await api.post<BackendOrder>("/orders", {
     requestId: "",

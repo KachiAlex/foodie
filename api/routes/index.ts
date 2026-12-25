@@ -13,6 +13,7 @@ import uploadRoutes from "./upload";
 import tasteMatchRoutes from "./tasteMatch";
 import bidPricingRoutes from "./bidPricing";
 import foodCircleRoutes from "./foodCircles";
+import favoritesRoutes from "./favorites";
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use("/upload", uploadRoutes);
 router.use("/taste-match", tasteMatchRoutes);
 router.use("/bid-pricing", bidPricingRoutes);
 router.use("/circles", foodCircleRoutes);
+router.use("/favorites", favoritesRoutes);
 
 export default router;

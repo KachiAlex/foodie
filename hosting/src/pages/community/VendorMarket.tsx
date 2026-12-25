@@ -14,6 +14,8 @@ import {
 import { ChefCard, DishCard, imgFor, type ChefLike, type DishLike } from "@/components/redesign/cards";
 import { NewRequestModal } from "@/components/redesign/modals";
 import { fetchCommunityVendors, type CommunityVendor } from "@/services/vendorApi";
+import { fetchFavorites } from "@/services/favoritesApi";
+import { useAuth } from "@/context/AuthContext";
 
 function toDish(v: CommunityVendor, itemIdx: number): DishLike | null {
   const m = v.menuItems[itemIdx];
@@ -37,6 +39,7 @@ function toDish(v: CommunityVendor, itemIdx: number): DishLike | null {
 function toChef(v: CommunityVendor): ChefLike {
   return {
     id: v.userId,
+    profileId: v.id,
     name: v.kitchenName,
     loc: [v.city, v.state].filter(Boolean).join(", ") || "Lagos",
     img: imgFor(v.id),
@@ -60,6 +63,32 @@ export function VendorMarket() {
   const [category, setCategory] = useState("All");
   const [mobileFilters, setMobileFilters] = useState(false);
   const [showRequest, setShowRequest] = useState(false);
+  const { user } = useAuth();
+  const [savedVendors, setSavedVendors] = useState<Set<string>>(new Set());
+  const [savedDishes, setSavedDishes] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!user) return;
+    fetchFavorites()
+      .then((f) => {
+        setSavedVendors(new Set(f.vendors.map((v) => v.id)));
+        setSavedDishes(new Set(f.dishes.map((d) => d.id)));
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const markDish = (id: string, saved: boolean) =>
+    setSavedDishes((prev) => {
+      const s = new Set(prev);
+      saved ? s.add(id) : s.delete(id);
+      return s;
+    });
+  const markVendor = (id: string, saved: boolean) =>
+    setSavedVendors((prev) => {
+      const s = new Set(prev);
+      saved ? s.add(id) : s.delete(id);
+      return s;
+    });
 
   const load = () => {
     setLoading(true);
@@ -180,7 +209,7 @@ export function VendorMarket() {
               {dishList.length ? (
                 <div className="grid g3">
                   {dishList.map((d) => (
-                    <DishCard key={d.id} dish={d} />
+                    <DishCard key={d.id} dish={d} saved={savedDishes.has(d.id)} onSavedChange={markDish} />
                   ))}
                 </div>
               ) : (
@@ -190,7 +219,7 @@ export function VendorMarket() {
                 <SectionHead title="Home kitchens" desc={`${chefList.length} matching kitchens`} />
                 <div className="grid g3 m-one">
                   {chefList.map((c) => (
-                    <ChefCard key={c.id} chef={c} />
+                    <ChefCard key={c.id} chef={c} saved={savedVendors.has(c.profileId ?? c.id)} onSavedChange={markVendor} />
                   ))}
                 </div>
               </div>

@@ -16,5 +16,6 @@ router.get("/:id", authenticate, orderController.getOrder);
 router.patch("/:id/status", authenticate, validate(updateOrderStatusSchema), orderController.updateStatus);
 router.post("/:id/confirm-delivery", authenticate, orderController.confirmDelivery);
 router.post("/:id/dispute", authenticate, validate(openDisputeSchema), orderController.openDispute);
+router.post("/:id/reorder", authenticate, orderController.reorder);
 
 export default router;

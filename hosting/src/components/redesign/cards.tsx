@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Btn, Food, Ic, Pill, Status, useFmt } from "@/components/redesign/ui";
 import { useToast } from "@/context/ToastContext";
+import { useAuth } from "@/context/AuthContext";
+import { saveDish, unsaveDish, saveVendor, unsaveVendor } from "@/services/favoritesApi";
 
 /* deterministic fallback image from an id string */
 export function imgFor(id: string | number) {
@@ -46,16 +48,30 @@ export interface DishLike {
   available?: boolean;
 }
 
-export function DishCard({ dish }: { dish: DishLike }) {
+export function DishCard({ dish, saved, onSavedChange }: { dish: DishLike; saved?: boolean; onSavedChange?: (id: string, saved: boolean) => void }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user } = useAuth();
   const fmt = useFmt();
-  const [fav, setFav] = useState(() => localStorage.getItem(`fav_${dish.id}`) === "1");
+  const [fav, setFav] = useState(() => saved ?? localStorage.getItem(`fav_${dish.id}`) === "1");
+  useEffect(() => {
+    if (saved !== undefined) setFav(saved);
+  }, [saved]);
 
-  const toggleFav = () => {
+  const toggleFav = async () => {
     const next = !fav;
     setFav(next);
-    localStorage.setItem(`fav_${dish.id}`, next ? "1" : "0");
+    if (user) {
+      try {
+        await (next ? saveDish(dish.id) : unsaveDish(dish.id));
+        onSavedChange?.(dish.id, next);
+      } catch {
+        setFav(!next);
+        return showToast("Could not update favourites");
+      }
+    } else {
+      localStorage.setItem(`fav_${dish.id}`, next ? "1" : "0");
+    }
     showToast(next ? "Saved to favourites" : "Removed from favourites");
   };
 
@@ -102,6 +118,7 @@ export function DishCard({ dish }: { dish: DishLike }) {
 
 export interface ChefLike {
   id: string;
+  profileId?: string;
   name: string;
   loc: string;
   img?: number;
@@ -112,15 +129,49 @@ export interface ChefLike {
   items: { id: string; name: string; price: number; imageUrl?: string | null }[];
 }
 
-export function ChefCard({ chef }: { chef: ChefLike }) {
+export function ChefCard({ chef, saved, onSavedChange }: { chef: ChefLike; saved?: boolean; onSavedChange?: (id: string, saved: boolean) => void }) {
   const navigate = useNavigate();
+  const { showToast } = useToast();
+  const { user } = useAuth();
   const fmt = useFmt();
+  const [fav, setFav] = useState(saved ?? false);
+  useEffect(() => {
+    if (saved !== undefined) setFav(saved);
+  }, [saved]);
+
+  const toggleFav = async () => {
+    const next = !fav;
+    setFav(next);
+    if (user) {
+      try {
+        await (next ? saveVendor(chef.profileId ?? chef.id) : unsaveVendor(chef.profileId ?? chef.id));
+        onSavedChange?.(chef.profileId ?? chef.id, next);
+      } catch {
+        setFav(!next);
+        return showToast("Could not update favourites");
+      }
+    } else {
+      return showToast("Sign in to save kitchens");
+    }
+    showToast(next ? "Kitchen saved" : "Kitchen removed");
+  };
+
   return (
     <article className="panel vendorcard">
       <Food img={chef.img ?? imgFor(chef.id)} url={chef.imageUrl} />
       <div className="row between">
         <div className="avatar vendor-avatar">{chef.name.split(" ").map((x) => x[0]).slice(0, 2).join("")}</div>
-        {chef.verified ? <Pill label="Verified kitchen" color="green" /> : null}
+        <span className="row gap8">
+          {chef.verified ? <Pill label="Verified kitchen" color="green" /> : null}
+          <button className="fav" aria-label={`Save ${chef.name}`} onClick={toggleFav} style={{ position: "static" }}>
+            <Ic n="heart" />
+            {fav ? (
+              <span className="liked-mark" style={{ position: "absolute", color: "var(--orange)" }}>
+                ♥
+              </span>
+            ) : null}
+          </button>
+        </span>
       </div>
       <h3 style={{ marginTop: 10 }}>{chef.name}</h3>
       <div className="row between tiny">

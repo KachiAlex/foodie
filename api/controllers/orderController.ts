@@ -207,3 +207,49 @@ export const openDispute = asyncHandler(async (req: Request, res: Response) => {
 
   res.json({ success: true, data: { order, dispute } });
 });
+
+export const reorder = asyncHandler(async (req: Request, res: Response) => {
+  const buyerId = (req as Request & { user?: { id: string } }).user?.id as string;
+
+  const order = await prisma.order.findUnique({
+    where: { id: req.params.id },
+    include: { request: true, buyer: { select: { name: true } } },
+  });
+  if (!order || order.buyerId !== buyerId) {
+    res.status(404).json({ success: false, error: { message: "Order not found" } });
+    return;
+  }
+  if (order.status !== "delivered" && order.status !== "completed") {
+    res.status(400).json({ success: false, error: { message: "Only completed orders can be reordered" } });
+    return;
+  }
+
+  const src = order.request;
+  const request = await prisma.foodRequest.create({
+    data: {
+      buyerId,
+      foodName: src.foodName,
+      category: src.category,
+      quantity: src.quantity,
+      unit: src.unit,
+      budgetMin: src.budgetMin,
+      budgetMax: src.budgetMax,
+      deliveryAddress: src.deliveryAddress,
+      deliveryLat: src.deliveryLat,
+      deliveryLong: src.deliveryLong,
+      deliveryDateTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      instructions: src.instructions,
+      imageUrl: src.imageUrl,
+      status: "open",
+    },
+  });
+
+  await notify(
+    order.vendorId,
+    "Repeat request",
+    `${order.buyer.name} wants "${src.foodName}" again — same spec as their last order. Bid before others do.`,
+    "order_update"
+  );
+
+  res.status(201).json({ success: true, data: request });
+});
