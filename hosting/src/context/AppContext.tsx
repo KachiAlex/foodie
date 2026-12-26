@@ -53,7 +53,7 @@ interface AppContextValue extends AppState {
   addRequest: (payload: CreateRequestPayload) => Promise<BuyerRequest>;
   changeRequestStatus: (id: string, status: BuyerRequest["status"]) => Promise<BuyerRequest>;
   addBid: (payload: CreateBidPayload) => Promise<VendorBid>;
-  acceptBid: (bidId: string, requestId: string) => Promise<{ bid: VendorBid; order: BuyerOrder }>;
+  acceptBid: (bidId: string, requestId: string, deliveryMethod?: "pickup" | "vendor_delivery") => Promise<{ bid: VendorBid; order: BuyerOrder }>;
   addOrder: (payload: CreateOrderPayload) => Promise<BuyerOrder>;
   changeOrderStatus: (payload: UpdateOrderStatusPayload) => Promise<BuyerOrder>;
   changeVendorOrderStatus: (id: string, status: VendorOrderStage["status"]) => Promise<VendorOrderStage>;
@@ -166,8 +166,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const acceptBid = useCallback(
-    async (bidId: string, requestId: string) => {
-      const { bid, order } = await selectBid(bidId);
+    async (bidId: string, requestId: string, deliveryMethod?: "pickup" | "vendor_delivery") => {
+      const { bid, order } = await selectBid(bidId, deliveryMethod);
       setBids((prev) => prev.map((b) => b.id === bidId ? { ...b } : b));
       setRequests((prev) =>
         prev.map((r) => r.id === requestId ? { ...r, status: "in_progress" as const } : r)

@@ -18,11 +18,22 @@ interface BackendRequest {
   bids: BackendBid[];
 }
 
+interface BackendVendorProfile {
+  kitchenName?: string;
+  offersDelivery?: boolean;
+  deliveryFeeNaira?: number | string | null;
+  deliveryNote?: string | null;
+  verified?: boolean;
+  rating?: number;
+  city?: string | null;
+  state?: string | null;
+}
+
 interface BackendBid {
   id: string;
   requestId: string;
   vendorId: string;
-  vendor?: { id: string; name: string };
+  vendor?: { id: string; name: string; vendorProfile?: BackendVendorProfile | null };
   bidAmount: number;
   estimatedDeliveryTime?: string;
   message?: string;
@@ -32,12 +43,13 @@ interface BackendOrder {
   id: string;
   requestId?: string;
   buyer?: { name: string };
-  request?: { foodName: string };
+  request?: { foodName: string; deliveryAddress?: string };
   foodCost: number;
   deliveryFee: number;
   platformFee: number;
   escrowFee: number;
   totalAmount: number;
+  deliveryMethod?: string;
   status: string;
   createdAt: string;
   deliveredAt?: string | null;
@@ -78,6 +90,8 @@ function mapBuyerOrder(o: BackendOrder): BuyerOrder {
     eta: o.deliveredAt ? new Date(o.deliveredAt).toLocaleString() : "Pending",
     status: mapOrderStatus(o.status),
     rawStatus: o.status,
+    deliveryMethod: o.deliveryMethod,
+    deliveryAddress: o.request?.deliveryAddress,
     createdAt: o.createdAt,
   };
 }
@@ -123,14 +137,20 @@ function mapRequest(r: BackendRequest): BuyerRequest {
 }
 
 function mapBid(b: BackendBid): VendorBid {
+  const vp = b.vendor?.vendorProfile;
   return {
     id: b.id,
     requestId: b.requestId,
     vendorId: b.vendorId ?? b.vendor?.id ?? "",
-    chef: b.vendor?.name || "Unknown",
+    chef: vp?.kitchenName || b.vendor?.name || "Unknown",
     price: b.bidAmount,
     eta: b.estimatedDeliveryTime || "TBD",
     confidence: 0.8,
+    delivery: {
+      offers: vp?.offersDelivery ?? false,
+      fee: vp?.deliveryFeeNaira != null ? Number(vp.deliveryFeeNaira) : null,
+      note: vp?.deliveryNote ?? null,
+    },
   };
 }
 
@@ -207,8 +227,8 @@ export async function createBid(payload: CreateBidPayload): Promise<VendorBid> {
   return mapBid(data);
 }
 
-export async function selectBid(bidId: string): Promise<{ bid: VendorBid; order: BuyerOrder }> {
-  const data = await api.patch<{ bid: BackendBid; order: BackendOrder }>(`/bids/${bidId}/select`, {});
+export async function selectBid(bidId: string, deliveryMethod?: "pickup" | "vendor_delivery"): Promise<{ bid: VendorBid; order: BuyerOrder }> {
+  const data = await api.patch<{ bid: BackendBid; order: BackendOrder }>(`/bids/${bidId}/select`, { deliveryMethod });
   return { bid: mapBid(data.bid), order: mapBuyerOrder(data.order) };
 }
 

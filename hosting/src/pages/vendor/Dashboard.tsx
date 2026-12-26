@@ -89,7 +89,7 @@ export function VendorDashboard() {
   const [profile, setProfile] = useState<VendorProfileView | null>(null);
   const [docs, setDocs] = useState<UploadedDocument[]>([]);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState({ kitchenName: "", streetAddress: "", city: "", state: "", landmark: "", specialties: "" });
+  const [profileForm, setProfileForm] = useState({ kitchenName: "", streetAddress: "", city: "", state: "", landmark: "", specialties: "", offersDelivery: false, deliveryFeeNaira: "", deliveryNote: "" });
   const [chartMode, setChartMode] = useState("7 days");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -141,6 +141,9 @@ export function VendorDashboard() {
           state: p.state ?? "",
           landmark: p.landmark ?? "",
           specialties: (p.specialties ?? []).join(", "),
+          offersDelivery: p.offersDelivery ?? false,
+          deliveryFeeNaira: p.deliveryFeeNaira != null ? String(p.deliveryFeeNaira) : "",
+          deliveryNote: p.deliveryNote ?? "",
         });
       })
       .catch(() => {});
@@ -159,6 +162,9 @@ export function VendorDashboard() {
         state: profileForm.state.trim(),
         landmark: profileForm.landmark.trim(),
         specialties: profileForm.specialties.split(",").map((s) => s.trim()).filter(Boolean),
+        offersDelivery: profileForm.offersDelivery,
+        deliveryFeeNaira: profileForm.offersDelivery && profileForm.deliveryFeeNaira.trim() ? Number(profileForm.deliveryFeeNaira) : null,
+        deliveryNote: profileForm.offersDelivery ? profileForm.deliveryNote.trim() || null : null,
       });
       setProfile(updated);
       showToast("Kitchen profile saved.");
@@ -561,7 +567,10 @@ export function VendorDashboard() {
                     </td>
                     <td data-label="Customer">{o.customer}</td>
                     <td data-label="Date">{new Date(o.createdAt).toLocaleDateString()}</td>
-                    <td data-label="Status"><Status s={o.status} /></td>
+                    <td data-label="Status">
+                      <Status s={o.status} />
+                      <p className="tiny">{o.deliveryMethod === "vendor_delivery" ? "You deliver" : "Buyer pickup"}</p>
+                    </td>
                     <td data-label="Action">
                       <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
                     </td>
@@ -672,6 +681,36 @@ export function VendorDashboard() {
                 value={profileForm.specialties}
                 onChange={(e) => setProfileForm((f) => ({ ...f, specialties: e.target.value }))}
               />
+              <div style={{ borderTop: "1px solid var(--line, #eee)", paddingTop: 12 }}>
+                <label className="row" style={{ gap: 8, alignItems: "center", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={profileForm.offersDelivery}
+                    onChange={(e) => setProfileForm((f) => ({ ...f, offersDelivery: e.target.checked }))}
+                  />
+                  <span><strong>I deliver orders myself</strong> — buyers can choose your delivery at checkout</span>
+                </label>
+                {profileForm.offersDelivery ? (
+                  <div className="stack" style={{ marginTop: 10 }}>
+                    <Field
+                      label="Delivery fee (₦)"
+                      type="number"
+                      min={0}
+                      placeholder="e.g. 800"
+                      value={profileForm.deliveryFeeNaira}
+                      onChange={(e) => setProfileForm((f) => ({ ...f, deliveryFeeNaira: e.target.value }))}
+                    />
+                    <Field
+                      label="Delivery coverage"
+                      placeholder="e.g. Yaba and surrounding areas only"
+                      value={profileForm.deliveryNote}
+                      onChange={(e) => setProfileForm((f) => ({ ...f, deliveryNote: e.target.value }))}
+                    />
+                  </div>
+                ) : (
+                  <p className="tiny" style={{ marginTop: 6 }}>Buyers will pick up orders from your kitchen address.</p>
+                )}
+              </div>
               <p className="tiny">
                 Account: {user?.name} — {user?.email}
               </p>
@@ -805,7 +844,7 @@ export function VendorDashboard() {
           const o = vendorOrders.find((x) => x.id === orderDetail);
           return o ? (
             <OrderDetailModal
-              order={{ id: o.id, chef: user?.name ?? "Your kitchen", dishes: o.items, amount: 0, eta: new Date(o.createdAt).toLocaleString(), status: o.status, buyer: o.customer }}
+              order={{ id: o.id, chef: user?.name ?? "Your kitchen", dishes: o.items, amount: 0, eta: new Date(o.createdAt).toLocaleString(), status: o.status, buyer: o.customer, deliveryMethod: o.deliveryMethod, deliveryAddress: o.deliveryAddress }}
               isBuyer={false}
               onClose={() => setOrderDetail(null)}
             />

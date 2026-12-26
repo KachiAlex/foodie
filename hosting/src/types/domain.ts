@@ -36,6 +36,8 @@ export interface BuyerOrder {
   eta: string;
   status: "New" | "Cooking" | "Out for delivery" | "Delivered" | "Disputed" | "Cancelled";
   rawStatus: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
   createdAt?: string;
   review?: OrderReview | null;
 }
@@ -48,6 +50,7 @@ export interface VendorBid {
   price: number;
   eta: string;
   confidence: number;
+  delivery?: { offers: boolean; fee: number | null; note: string | null };
 }
 
 export interface VendorOpenRequest {
@@ -72,6 +75,8 @@ export interface VendorOrderStage {
   customer: string;
   items: string;
   status: "New" | "Cooking" | "Ready" | "Delivered";
+  deliveryMethod?: string;
+  deliveryAddress?: string;
   createdAt: string;
 }
 

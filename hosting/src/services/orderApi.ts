@@ -6,10 +6,11 @@ interface BackendOrder {
   id: string;
   requestId?: string;
   buyer?: { name: string };
-  request?: { foodName: string };
+  request?: { foodName: string; deliveryAddress?: string };
   foodCost: number;
   deliveryFee: number;
   totalAmount: number;
+  deliveryMethod?: string;
   status: string;
   createdAt: string;
   deliveredAt?: string | null;
@@ -88,6 +89,7 @@ function mapBuyerOrder(o: BackendOrder): BuyerOrder {
     eta: o.deliveredAt ? new Date(o.deliveredAt).toLocaleString() : "Pending",
     status: mapOrderStatus(o.status),
     rawStatus: o.status,
+    deliveryMethod: o.deliveryMethod,
     createdAt: o.createdAt,
     review: mapReview(o.review),
   };
@@ -99,6 +101,8 @@ function mapVendorOrder(o: BackendOrder): VendorOrderStage {
     customer: o.buyer?.name || "Unknown",
     items: o.request?.foodName || "Unknown",
     status: mapVendorOrderStatus(o.status),
+    deliveryMethod: o.deliveryMethod,
+    deliveryAddress: o.request?.deliveryAddress,
     createdAt: o.createdAt,
   };
 }

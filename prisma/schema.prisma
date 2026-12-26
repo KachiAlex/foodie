@@ -68,6 +68,9 @@ model VendorProfile {
   totalOrders Int      @default(0)
   isOnline    Boolean  @default(false)
   verified    Boolean  @default(false)
+  offersDelivery   Boolean  @default(false)
+  deliveryFeeNaira Decimal? @db.Decimal(10, 2)
+  deliveryNote     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -197,6 +200,7 @@ model Order {
   platformFee   Decimal     @db.Decimal(10, 2)
   escrowFee     Decimal     @db.Decimal(10, 2)
   totalAmount   Decimal     @db.Decimal(10, 2)
+  deliveryMethod DeliveryMethod @default(pickup)
   status        OrderStatus @default(paid)
   riderId       String?
   deliveredAt   DateTime?
@@ -206,6 +210,11 @@ model Order {
   updatedAt     DateTime    @updatedAt
 
   @@map("orders")
+}
+
+enum DeliveryMethod {
+  pickup
+  vendor_delivery
 }
 
 enum OrderStatus {

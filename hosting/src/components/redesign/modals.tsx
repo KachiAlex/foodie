@@ -415,6 +415,7 @@ export interface ProposalOption {
   eta?: string;
   note?: string | null;
   status?: string;
+  delivery?: { offers: boolean; fee: number | null; note: string | null };
   raw?: unknown;
 }
 
@@ -432,7 +433,7 @@ export function CompareBidsModal({
   requestMeta: string;
   requestState: string;
   bids: ProposalOption[];
-  onAccept: (bid: ProposalOption) => void;
+  onAccept: (bid: ProposalOption, deliveryMethod: "pickup" | "vendor_delivery") => void;
   onCounter: (bid: ProposalOption) => void;
   onDecline: (bid: ProposalOption) => void;
   onClose: () => void;
@@ -440,6 +441,8 @@ export function CompareBidsModal({
   const fmt = useFmt();
   const sorted = useMemo(() => [...bids].sort((a, b) => a.price - b.price), [bids]);
   const collecting = /collecting|open|bidding/i.test(requestState);
+  const [choosing, setChoosing] = useState<ProposalOption | null>(null);
+  const [method, setMethod] = useState<"pickup" | "vendor_delivery">("pickup");
   return (
     <Modal
       open
@@ -492,9 +495,29 @@ export function CompareBidsModal({
                 Delivery: {bid.eta ?? "—"}
               </div>
               {bid.note ? <p>{bid.note}</p> : null}
+              {bid.delivery ? (
+                <p className="tiny">
+                  <Ic n="check" c="s" />{" "}
+                  {bid.delivery.offers
+                    ? `Vendor delivers${bid.delivery.fee != null ? ` — ${fmt(bid.delivery.fee)}` : ""}${bid.delivery.note ? ` (${bid.delivery.note})` : ""}`
+                    : "Pickup from kitchen"}
+                </p>
+              ) : null}
               {collecting && bid.status !== "Rejected" && bid.status !== "rejected" ? (
                 <>
-                  <Btn v="primary" sm full onClick={() => onAccept(bid)}>
+                  <Btn
+                    v="primary"
+                    sm
+                    full
+                    onClick={() => {
+                      if (bid.delivery?.offers) {
+                        setChoosing(bid);
+                        setMethod("pickup");
+                      } else {
+                        onAccept(bid, "pickup");
+                      }
+                    }}
+                  >
                     Accept & checkout
                   </Btn>
                   <div className="row gap8">
@@ -511,6 +534,53 @@ export function CompareBidsModal({
           ))}
         </div>
       )}
+      {choosing ? (
+        <Modal
+          open
+          onClose={() => setChoosing(null)}
+          title="Delivery or pickup?"
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setChoosing(null)}>
+                Back
+              </Btn>
+              <Btn
+                v="primary"
+                onClick={() => {
+                  onAccept(choosing, method);
+                  setChoosing(null);
+                }}
+              >
+                Continue to checkout
+              </Btn>
+            </>
+          }
+        >
+          <div className="stack">
+            <p>
+              <strong>{choosing.chefName}</strong> lets you choose how your order gets to you.
+            </p>
+            <label className="row" style={{ gap: 8, alignItems: "flex-start", cursor: "pointer" }}>
+              <input type="radio" name="deliveryMethod" checked={method === "pickup"} onChange={() => setMethod("pickup")} />
+              <span>
+                <strong>Pickup — free</strong>
+                <br />
+                <span className="tiny">Collect the order from the kitchen address.</span>
+              </span>
+            </label>
+            <label className="row" style={{ gap: 8, alignItems: "flex-start", cursor: "pointer" }}>
+              <input type="radio" name="deliveryMethod" checked={method === "vendor_delivery"} onChange={() => setMethod("vendor_delivery")} />
+              <span>
+                <strong>Vendor delivery{choosing.delivery?.fee != null ? ` — ${fmt(choosing.delivery.fee)}` : ""}</strong>
+                <br />
+                <span className="tiny">
+                  {choosing.chefName} delivers with their own logistics.{choosing.delivery?.note ? ` ${choosing.delivery.note}.` : ""}
+                </span>
+              </span>
+            </label>
+          </div>
+        </Modal>
+      ) : null}
     </Modal>
   );
 }
@@ -671,6 +741,8 @@ export interface OrderView {
   eta: string;
   status: string;
   buyer?: string;
+  deliveryMethod?: string;
+  deliveryAddress?: string;
 }
 
 export function OrderDetailModal({
@@ -715,6 +787,13 @@ export function OrderDetailModal({
       </div>
       <Panel className="stack">
         {order.buyer ? <Fee label="Customer" value={order.buyer} /> : null}
+        <Fee
+          label="Fulfilment"
+          value={order.deliveryMethod === "vendor_delivery" ? "Vendor delivery — chef brings it" : "Pickup — buyer collects"}
+        />
+        {order.deliveryMethod === "vendor_delivery" && order.deliveryAddress ? (
+          <Fee label="Deliver to" value={order.deliveryAddress} />
+        ) : null}
         <Fee label="Scheduled delivery" value={order.eta} />
         <Fee label="Order amount" value={fmt(order.amount)} total />
       </Panel>

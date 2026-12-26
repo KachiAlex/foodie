@@ -41,6 +41,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     platformFee,
     escrowFee,
     totalAmount,
+    deliveryMethod,
   } = req.body;
 
   const buyerId = (req as Request & { user?: { id: string } }).user?.id;
@@ -79,6 +80,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
       platformFee: Number(platformFee) || 0,
       escrowFee: Number(escrowFee) || 0,
       totalAmount: Number(totalAmount) || 0,
+      deliveryMethod: deliveryMethod === "vendor_delivery" ? "vendor_delivery" : "pickup",
       status: "accepted",
     },
     include: {

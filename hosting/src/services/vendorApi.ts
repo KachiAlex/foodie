@@ -237,6 +237,9 @@ export interface VendorProfileView {
   specialties: string[];
   verified: boolean;
   isOnline: boolean;
+  offersDelivery?: boolean;
+  deliveryFeeNaira?: number | string | null;
+  deliveryNote?: string | null;
 }
 
 export async function getVendorProfile(): Promise<VendorProfileView> {
@@ -244,7 +247,7 @@ export async function getVendorProfile(): Promise<VendorProfileView> {
 }
 
 export async function updateVendorProfile(
-  payload: Partial<Pick<VendorProfileView, "kitchenName" | "streetAddress" | "city" | "state" | "landmark" | "specialties" | "isOnline">>
+  payload: Partial<Pick<VendorProfileView, "kitchenName" | "streetAddress" | "city" | "state" | "landmark" | "specialties" | "isOnline" | "offersDelivery" | "deliveryFeeNaira" | "deliveryNote">>
 ): Promise<VendorProfileView> {
   return api.patch<VendorProfileView>("/vendors/profile", payload);
 }

@@ -80,6 +80,11 @@ export function toProposal(bid: MarketBid): ProposalOption {
     eta: bid.estimatedDeliveryTime,
     note: bid.message,
     status: bid.status,
+    delivery: {
+      offers: vp?.offersDelivery ?? false,
+      fee: vp?.deliveryFeeNaira != null ? Number(vp.deliveryFeeNaira) : null,
+      note: vp?.deliveryNote ?? null,
+    },
     raw: bid,
   };
 }
@@ -158,11 +163,11 @@ export function BuyerMarket() {
     return "view";
   };
 
-  const handleAccept = async (bid: ProposalOption) => {
+  const handleAccept = async (bid: ProposalOption, deliveryMethod: "pickup" | "vendor_delivery") => {
     if (!compare || busy) return;
     setBusy(true);
     try {
-      const { order } = await acceptBid(bid.id, compare.id);
+      const { order } = await acceptBid(bid.id, compare.id, deliveryMethod);
       setCheckout({
         orderId: order.id,
         amount: order.amount,

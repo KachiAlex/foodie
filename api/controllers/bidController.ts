@@ -126,7 +126,10 @@ export const selectBid = asyncHandler(async (req: Request, res: Response) => {
   const authUser = (req as Request & { user?: AuthUser }).user!;
   const existing = await prisma.bid.findUnique({
     where: { id: req.params.id },
-    include: { request: { select: { buyerId: true, foodName: true } } },
+    include: {
+      request: { select: { buyerId: true, foodName: true } },
+      vendor: { select: { vendorProfile: { select: { offersDelivery: true, deliveryFeeNaira: true } } } },
+    },
   });
   if (!existing) {
     res.status(404).json({ success: false, error: { message: "Bid not found" } });
@@ -143,6 +146,17 @@ export const selectBid = asyncHandler(async (req: Request, res: Response) => {
   });
   if (existingActiveOrder) {
     res.status(409).json({ success: false, error: { message: "An active order already exists for this request" } });
+    return;
+  }
+
+  const deliveryMethod = String(req.body.deliveryMethod || "pickup");
+  if (deliveryMethod !== "pickup" && deliveryMethod !== "vendor_delivery") {
+    res.status(400).json({ success: false, error: { message: "deliveryMethod must be pickup or vendor_delivery" } });
+    return;
+  }
+  const vp = existing.vendor?.vendorProfile;
+  if (deliveryMethod === "vendor_delivery" && !vp?.offersDelivery) {
+    res.status(400).json({ success: false, error: { message: "This vendor does not offer delivery" } });
     return;
   }
 
@@ -170,7 +184,7 @@ export const selectBid = asyncHandler(async (req: Request, res: Response) => {
 
   // Create the order immediately so we have an orderId for payment
   const foodCost = Number(selected.bidAmount) || 0;
-  const deliveryFee = Math.round(foodCost * 0.10);
+  const deliveryFee = deliveryMethod === "vendor_delivery" ? Math.round(Number(vp?.deliveryFeeNaira) || 0) : 0;
   const platformFee = Math.round(foodCost * 0.05);
   const escrowFee = Math.round(foodCost * 0.02);
   const totalAmount = foodCost + deliveryFee + platformFee + escrowFee;
@@ -186,6 +200,7 @@ export const selectBid = asyncHandler(async (req: Request, res: Response) => {
       platformFee,
       escrowFee,
       totalAmount,
+      deliveryMethod,
       status: "accepted",
     },
     include: {

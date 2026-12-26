@@ -152,11 +152,11 @@ export function BuyerDashboard() {
     items: v.menuItems.slice(0, 3).map((m) => ({ id: m.id, name: m.name, price: m.price, imageUrl: m.imageUrl })),
   }));
 
-  const handleAccept = async (bid: ProposalOption) => {
+  const handleAccept = async (bid: ProposalOption, deliveryMethod: "pickup" | "vendor_delivery") => {
     if (!compareRequest || busy) return;
     setBusy(true);
     try {
-      const { order } = await acceptBid(bid.id, compareRequest.id);
+      const { order } = await acceptBid(bid.id, compareRequest.id, deliveryMethod);
       setCheckoutOrder({
         orderId: order.id,
         amount: order.amount,
@@ -408,7 +408,10 @@ export function BuyerDashboard() {
                 <td data-label="Kitchen">{o.chef}</td>
                 <td data-label="Date">{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : o.eta}</td>
                 <td data-label="Amount" className="price">{fmt(o.amount)}</td>
-                <td data-label="Status"><Status s={o.status} /></td>
+                <td data-label="Status">
+                  <Status s={o.status} />
+                  <p className="tiny">{o.deliveryMethod === "vendor_delivery" ? "Vendor delivery" : "Pickup"}</p>
+                </td>
                 <td data-label="Action">
                   <span className="row gap8">
                     {o.status === "Delivered" ? (
@@ -442,6 +445,7 @@ export function BuyerDashboard() {
             chefName: b.chef,
             price: b.price,
             eta: b.eta,
+            delivery: b.delivery,
             raw: b,
           }))}
           onClose={() => setCompareRequest(null)}

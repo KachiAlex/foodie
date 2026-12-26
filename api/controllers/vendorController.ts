@@ -35,7 +35,7 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
 
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
   const vendorId = (req as Request & { user?: { id: string } }).user?.id as string;
-  const { kitchenName, streetAddress, city, state, landmark, specialties, isOnline } = req.body;
+  const { kitchenName, streetAddress, city, state, landmark, specialties, isOnline, offersDelivery, deliveryFeeNaira, deliveryNote } = req.body;
   const existing = await prisma.vendorProfile.findUnique({ where: { userId: vendorId } });
   if (!existing) {
     res.status(404).json({ success: false, error: { message: "Vendor not found" } });
@@ -49,6 +49,9 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
   if (landmark !== undefined) data.landmark = landmark;
   if (Array.isArray(specialties)) data.specialties = specialties.map((s: unknown) => String(s).trim()).filter(Boolean);
   if (isOnline !== undefined) data.isOnline = Boolean(isOnline);
+  if (offersDelivery !== undefined) data.offersDelivery = Boolean(offersDelivery);
+  if (deliveryFeeNaira !== undefined) data.deliveryFeeNaira = deliveryFeeNaira === null ? null : Math.max(0, Number(deliveryFeeNaira) || 0);
+  if (deliveryNote !== undefined) data.deliveryNote = deliveryNote === null ? null : String(deliveryNote).trim() || null;
 
   const profile = await prisma.vendorProfile.update({
     where: { userId: vendorId },

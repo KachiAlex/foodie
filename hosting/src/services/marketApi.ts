@@ -11,6 +11,9 @@ export interface MarketVendorProfile {
   city?: string | null;
   state?: string | null;
   streetAddress?: string | null;
+  offersDelivery?: boolean;
+  deliveryFeeNaira?: number | string | null;
+  deliveryNote?: string | null;
 }
 
 export interface MarketBidVendor {
