@@ -88,6 +88,9 @@ export const updateVendorProfileSchema = z.object({
   landmark: z.string().optional(),
   specialties: z.array(z.string()).optional(),
   isOnline: z.boolean().optional(),
+  offersDelivery: z.boolean().optional(),
+  deliveryFeeNaira: z.number().nonnegative().nullable().optional(),
+  deliveryNote: z.string().nullable().optional(),
 });
 
 export const uploadVendorDocumentSchema = z.object({
