@@ -139,6 +139,10 @@ export const selectBid = asyncHandler(async (req: Request, res: Response) => {
     res.status(403).json({ success: false, error: { message: "Only the buyer can select this bid" } });
     return;
   }
+  if (existing.status !== "active") {
+    res.status(400).json({ success: false, error: { message: `Bid is ${existing.status}` } });
+    return;
+  }
 
   // Check for existing active order on this request
   const existingActiveOrder = await prisma.order.findFirst({

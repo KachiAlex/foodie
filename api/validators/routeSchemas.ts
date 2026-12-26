@@ -49,6 +49,7 @@ export const createOrderSchema = z.object({
   platformFee: z.coerce.number().nonnegative().optional().default(0),
   escrowFee: z.coerce.number().nonnegative().optional().default(0),
   totalAmount: z.coerce.number().nonnegative().optional().default(0),
+  deliveryMethod: z.enum(["pickup", "vendor_delivery"]).optional(),
 });
 
 export const updateOrderStatusSchema = z.object({

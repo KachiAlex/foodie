@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { prisma } from "../lib/prisma";
 import { updateBuyerPreferences } from "../services/tasteMatchService";
+import type { AuthUser } from "../middleware/auth";
 
 async function notify(userId: string, title: string, body: string, type: string) {
   try {
@@ -14,12 +15,19 @@ async function notify(userId: string, title: string, body: string, type: string)
 }
 
 export const listOrders = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
   const { buyerId, vendorId } = req.query as Record<string, string | undefined>;
+  const where =
+    authUser.role === "admin"
+      ? {
+          ...(buyerId ? { buyerId } : {}),
+          ...(vendorId ? { vendorId } : {}),
+        }
+      : authUser.role === "vendor"
+        ? { vendorId: authUser.id }
+        : { buyerId: authUser.id };
   const data = await prisma.order.findMany({
-    where: {
-      ...(buyerId ? { buyerId } : {}),
-      ...(vendorId ? { vendorId } : {}),
-    },
+    where,
     orderBy: { createdAt: "desc" },
     include: {
       buyer: { select: { id: true, name: true, email: true } },
@@ -56,6 +64,14 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   if (!requestId || !bidId) {
     res.status(400).json({ success: false, error: { message: "requestId and bidId are required" } });
     return;
+  }
+
+  if (deliveryMethod === "vendor_delivery") {
+    const vp = await prisma.vendorProfile.findUnique({ where: { userId: vendorId } });
+    if (!vp?.offersDelivery) {
+      res.status(400).json({ success: false, error: { message: "This vendor does not offer delivery" } });
+      return;
+    }
   }
 
   const existingActiveOrder = await prisma.order.findFirst({
@@ -102,6 +118,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getOrder = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
   const order = await prisma.order.findUnique({
     where: { id: req.params.id },
     include: {
@@ -111,7 +128,7 @@ export const getOrder = asyncHandler(async (req: Request, res: Response) => {
       review: true,
     },
   });
-  if (!order) {
+  if (!order || (order.buyerId !== authUser.id && order.vendorId !== authUser.id && authUser.role !== "admin")) {
     res.status(404).json({ success: false, error: { message: "Order not found" } });
     return;
   }
@@ -130,26 +147,48 @@ const VALID_ORDER_STATUSES = [
   "cancelled",
 ] as const;
 
+const TERMINAL_STATUSES = ["completed", "disputed", "cancelled"] as const;
+const VENDOR_STATUSES = ["accepted", "cooking", "ready_for_pickup", "delivered"] as const;
+const BUYER_STATUSES = ["picked_up", "delivered", "cancelled"] as const;
+
 export const updateStatus = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
   const { status } = req.body;
   if (!VALID_ORDER_STATUSES.includes(status)) {
     res.status(400).json({ success: false, error: { message: "Invalid order status" } });
     return;
   }
   const existing = await prisma.order.findUnique({ where: { id: req.params.id } });
-  if (!existing) {
+  if (!existing || (existing.buyerId !== authUser.id && existing.vendorId !== authUser.id && authUser.role !== "admin")) {
     res.status(404).json({ success: false, error: { message: "Order not found" } });
     return;
+  }
+  if (TERMINAL_STATUSES.includes(existing.status as typeof TERMINAL_STATUSES[number]) || existing.status === "delivered") {
+    res.status(400).json({ success: false, error: { message: `Order is already ${existing.status}` } });
+    return;
+  }
+  const isVendor = existing.vendorId === authUser.id;
+  const isBuyer = existing.buyerId === authUser.id;
+  if (authUser.role !== "admin") {
+    if (isVendor && !VENDOR_STATUSES.includes(status)) {
+      res.status(403).json({ success: false, error: { message: "Vendors can only set: accepted, cooking, ready_for_pickup, delivered" } });
+      return;
+    }
+    if (isBuyer && !BUYER_STATUSES.includes(status)) {
+      res.status(403).json({ success: false, error: { message: "Buyers can only set: picked_up, delivered, cancelled" } });
+      return;
+    }
   }
   const order = await prisma.order.update({
     where: { id: req.params.id },
     data: { status },
   });
 
+  const otherParty = isVendor ? existing.buyerId : existing.vendorId;
   await notify(
-    existing.buyerId,
+    otherParty,
     "Order update",
-    `Your order status changed to "${status}"`,
+    `Order status changed to "${status.replace(/_/g, " ")}"`,
     "order_update"
   );
 
@@ -157,9 +196,14 @@ export const updateStatus = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const confirmDelivery = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
   const existing = await prisma.order.findUnique({ where: { id: req.params.id } });
-  if (!existing) {
+  if (!existing || (existing.buyerId !== authUser.id && authUser.role !== "admin")) {
     res.status(404).json({ success: false, error: { message: "Order not found" } });
+    return;
+  }
+  if (!["delivered", "picked_up"].includes(existing.status)) {
+    res.status(400).json({ success: false, error: { message: "Order is not awaiting delivery confirmation" } });
     return;
   }
   const order = await prisma.order.update({
@@ -181,11 +225,16 @@ export const confirmDelivery = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const openDispute = asyncHandler(async (req: Request, res: Response) => {
-  const { reason, openedById } = req.body;
+  const authUser = (req as Request & { user?: AuthUser }).user!;
+  const { reason } = req.body;
 
   const existing = await prisma.order.findUnique({ where: { id: req.params.id } });
-  if (!existing) {
+  if (!existing || (existing.buyerId !== authUser.id && existing.vendorId !== authUser.id && authUser.role !== "admin")) {
     res.status(404).json({ success: false, error: { message: "Order not found" } });
+    return;
+  }
+  if (["disputed", "cancelled", "completed"].includes(existing.status)) {
+    res.status(400).json({ success: false, error: { message: `Cannot dispute an order that is ${existing.status}` } });
     return;
   }
 
@@ -197,7 +246,7 @@ export const openDispute = asyncHandler(async (req: Request, res: Response) => {
   const dispute = await prisma.dispute.create({
     data: {
       orderId: req.params.id,
-      openedById,
+      openedById: authUser.id,
       reason,
       status: "open",
     },

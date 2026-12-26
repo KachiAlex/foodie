@@ -171,7 +171,13 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
 // POST /api/escrow/release/:orderId
 
 export const releaseEscrow = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
   const { orderId } = req.params;
+
+  if (authUser.role !== "admin") {
+    res.status(403).json({ success: false, error: { message: "Only admins can release escrow" } });
+    return;
+  }
 
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) {
@@ -180,6 +186,14 @@ export const releaseEscrow = asyncHandler(async (req: Request, res: Response) =>
   }
   if (order.status !== "delivered" && order.status !== "completed") {
     res.status(400).json({ success: false, error: { message: "Order must be delivered before escrow release" } });
+    return;
+  }
+
+  const alreadyReleased = await prisma.escrowTransaction.findFirst({
+    where: { orderId, type: "release" },
+  });
+  if (alreadyReleased) {
+    res.status(409).json({ success: false, error: { message: "Escrow already released for this order" } });
     return;
   }
 

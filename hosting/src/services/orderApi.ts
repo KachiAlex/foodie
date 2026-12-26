@@ -145,13 +145,21 @@ export async function createOrder(payload: CreateOrderPayload): Promise<BuyerOrd
 }
 
 export async function updateOrderStatus({ orderId, status }: UpdateOrderStatusPayload): Promise<BuyerOrder> {
-  const backendStatus =
-    status === "Delivered"
-      ? "completed"
-      : status === "Out for delivery"
-        ? "picked_up"
-        : "cooking";
+  if (status === "Delivered") {
+    return confirmOrderDelivery(orderId);
+  }
+  const backendStatus = status === "Out for delivery" ? "picked_up" : "cooking";
   const data = await api.patch<BackendOrder>(`/orders/${orderId}/status`, { status: backendStatus });
+  return mapBuyerOrder(data);
+}
+
+export async function confirmOrderDelivery(orderId: string): Promise<BuyerOrder> {
+  const data = await api.post<BackendOrder>(`/orders/${orderId}/confirm-delivery`, {});
+  return mapBuyerOrder(data);
+}
+
+export async function markOrderPickedUp(orderId: string): Promise<BuyerOrder> {
+  const data = await api.patch<BackendOrder>(`/orders/${orderId}/status`, { status: "picked_up" });
   return mapBuyerOrder(data);
 }
 

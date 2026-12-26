@@ -31,7 +31,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { counterBid, rejectBid } from "@/services/marketApi";
 import { fetchFavorites, type FavoritesData } from "@/services/favoritesApi";
-import { reorderOrder } from "@/services/orderApi";
+import { reorderOrder, markOrderPickedUp, confirmOrderDelivery } from "@/services/orderApi";
 import { listVendors } from "@/services/vendorApi";
 import type { FeaturedVendor } from "@/services/vendorApi";
 import type { BuyerRequest, VendorBid } from "@/types/domain";
@@ -61,6 +61,7 @@ export function BuyerDashboard() {
   const [busy, setBusy] = useState(false);
   const [favs, setFavs] = useState<FavoritesData | null>(null);
   const [reordering, setReordering] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   useEffect(() => {
     fetchFavorites().then(setFavs).catch(() => {});
@@ -77,6 +78,24 @@ export function BuyerDashboard() {
       showToast("Could not reorder this meal");
     } finally {
       setReordering(null);
+    }
+  };
+
+  const handleConfirm = async (orderId: string, action: "pickup" | "received") => {
+    setConfirming(orderId);
+    try {
+      if (action === "pickup") {
+        await markOrderPickedUp(orderId);
+        showToast("Marked as picked up — enjoy your meal!");
+      } else {
+        await confirmOrderDelivery(orderId);
+        showToast("Order confirmed — thanks!");
+      }
+      refresh();
+    } catch {
+      showToast("Could not update this order");
+    } finally {
+      setConfirming(null);
     }
   };
 
@@ -422,7 +441,24 @@ export function BuyerDashboard() {
                         </Btn>
                       </>
                     ) : (
-                      <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                      <>
+                        {o.rawStatus === "ready_for_pickup" && o.deliveryMethod !== "vendor_delivery" ? (
+                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "pickup")}>
+                            {confirming === o.id ? "…" : "Confirm pickup"}
+                          </Btn>
+                        ) : null}
+                        {o.rawStatus === "delivered" ? (
+                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "received")}>
+                            {confirming === o.id ? "…" : "Confirm received"}
+                          </Btn>
+                        ) : null}
+                        {o.rawStatus === "picked_up" ? (
+                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "received")}>
+                            {confirming === o.id ? "…" : "Complete order"}
+                          </Btn>
+                        ) : null}
+                        <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                      </>
                     )}
                   </span>
                 </td>
