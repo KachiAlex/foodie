@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { useRole } from "@/context/RoleContext";
 import type { AuthUser, SignInPayload, SignUpPayload } from "@/types/auth";
-import { signUpRequest, signInRequest } from "@/services/authApi";
+import { signUpRequest, signInRequest, getMe } from "@/services/authApi";
 import { setToken } from "@/services/apiClient";
 
 interface AuthContextValue {
@@ -39,6 +39,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [setRole],
   );
+
+  useEffect(() => {
+    if (!user) return;
+    getMe()
+      .then((fresh) => {
+        setUser((prev) => (prev ? { ...prev, ...fresh } : prev));
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const signUp = useCallback(
     async (payload: SignUpPayload) => {

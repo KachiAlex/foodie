@@ -415,6 +415,11 @@ export function AppShell({
             <p>
               {meta.name} workspace · {user?.email ?? ""}
             </p>
+            {user?.emailVerified ? (
+              <p className="tiny" style={{ color: "var(--green, #16a34a)", display: "flex", alignItems: "center", gap: 4 }}>
+                <Ic n="check" /> Email verified
+              </p>
+            ) : null}
           </div>
         </div>
         {user?.role === "vendor" && user.verificationStatus !== "verified" ? (

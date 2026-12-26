@@ -18,6 +18,7 @@ router.post("/request-password-reset", validate(requestPasswordResetSchema), aut
 router.post("/reset-password", validate(resetPasswordSchema), authController.resetPassword);
 router.post("/verify-email", validate(verifyEmailSchema), authController.verifyEmail);
 router.post("/resend-verification", authenticate, authController.resendVerification);
+router.get("/me", authenticate, authController.getMe);
 router.post("/refresh", authenticate, authController.refreshToken);
 router.post("/sign-out", authController.signOut);
 

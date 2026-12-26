@@ -234,6 +234,30 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
   res.json({ success: true, data: { message: "Password reset successfully" } });
 });
 
+export const getMe = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user;
+  if (!authUser) {
+    res.status(401).json({ success: false, error: { message: "Unauthorized" } });
+    return;
+  }
+  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+  if (!user) {
+    res.status(404).json({ success: false, error: { message: "User not found" } });
+    return;
+  }
+  res.json({
+    success: true,
+    data: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      verificationStatus: user.verificationStatus,
+      emailVerified: user.emailVerified,
+    },
+  });
+});
+
 export const refreshToken = asyncHandler(async (req: Request, res: Response) => {
   const user = (req as Request & { user?: AuthUser }).user;
   if (!user) {

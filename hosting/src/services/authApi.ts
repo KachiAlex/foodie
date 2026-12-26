@@ -42,6 +42,11 @@ export async function signInRequest(payload: SignInPayload): Promise<AuthUser> {
   return toAuthUser(data, data.verificationStatus);
 }
 
+export async function getMe(): Promise<AuthUser> {
+  const data = await api.get<AuthResponse & { verificationStatus?: "pending" | "verified" }>("/auth/me");
+  return toAuthUser(data, data.verificationStatus);
+}
+
 export async function requestPasswordReset(email: string): Promise<{ message: string }> {
   const data = await api.post<{ message: string }>("/auth/request-password-reset", { email });
   return data;
