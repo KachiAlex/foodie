@@ -20,18 +20,22 @@ function signToken(user: { id: string; email: string; name: string; role: string
   });
 }
 
-function sendVerifyEmail(user: { id: string; email: string; name: string }) {
+async function sendVerifyEmail(user: { id: string; email: string; name: string }): Promise<boolean> {
   if (!isEmailConfigured()) {
     console.log(`[email] SMTP not configured — skipping verification email for ${user.email}`);
-    return;
+    return false;
   }
   const token = jwt.sign({ id: user.id, email: user.email, purpose: "verify-email" }, JWT_SECRET, {
     expiresIn: "24h",
   });
   const link = `${process.env.FRONTEND_URL ?? "https://chopvela.com.ng"}/auth/verify-email?token=${token}`;
-  sendVerificationEmail(user.email, link, user.name).catch((e) =>
-    console.error("[verify email]", e)
-  );
+  try {
+    await sendVerificationEmail(user.email, link, user.name);
+    return true;
+  } catch (e) {
+    console.error("[verify email]", e);
+    return false;
+  }
 }
 
 export const signUp = asyncHandler(async (req: Request, res: Response) => {
@@ -180,7 +184,11 @@ export const resendVerification = asyncHandler(async (req: Request, res: Respons
     res.json({ success: true, data: { message: "Email already verified" } });
     return;
   }
-  sendVerifyEmail(user);
+  const sent = await sendVerifyEmail(user);
+  if (!sent) {
+    res.status(502).json({ success: false, error: { message: "Could not send verification email — please try again later" } });
+    return;
+  }
   res.json({ success: true, data: { message: "Verification email sent" } });
 });
 
