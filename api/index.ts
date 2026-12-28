@@ -7,6 +7,7 @@ import { setupCors } from "./middleware/cors";
 import { errorHandler } from "./middleware/errorHandler";
 import { initSocket } from "./lib/socket";
 import routes from "./routes";
+import { startEscrowReconciler } from "./services/escrowReconciler";
 import fs from "fs";
 import path from "path";
 import { prisma } from "./lib/prisma";
@@ -239,6 +240,7 @@ app.use(errorHandler);
 if (!process.env.VERCEL) {
   httpServer.listen(PORT, () => {
     console.log(`ChopVela API running on http://localhost:${PORT}`);
+    startEscrowReconciler();
   });
 }
 

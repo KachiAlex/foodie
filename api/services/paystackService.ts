@@ -85,6 +85,15 @@ export async function initiateTransfer(params: {
   });
 }
 
+export interface TransferStatusResult {
+  status: string;
+  reference: string;
+}
+
+export async function verifyTransfer(reference: string): Promise<TransferStatusResult> {
+  return paystackRequest<TransferStatusResult>("GET", `/transfer/verify/${reference}`);
+}
+
 export interface RefundResult {
   transaction: { id: number; status: string };
 }

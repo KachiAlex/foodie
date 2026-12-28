@@ -69,7 +69,7 @@ export const initiatePayment = asyncHandler(async (req: Request, res: Response) 
     email: order.buyer.email,
     amount,
     reference,
-    metadata: { orderId, buyerId: buyer.id, vendorId: order.vendorId },
+    metadata: { app: "chopvela", orderId, buyerId: buyer.id, vendorId: order.vendorId },
     callback_url: `${process.env.FRONTEND_URL ?? "https://chopvela.com.ng"}/community/buyer-market?payment=success&ref=${reference}`,
   });
 
@@ -128,7 +128,7 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
 
 // Atomically claim a pending deposit and fund the vendor's pending balance.
 // Returns the orderId on credit, null if already processed/unknown.
-async function creditDeposit(reference: string): Promise<string | null> {
+export async function creditDeposit(reference: string): Promise<string | null> {
   const claim = await prisma.escrowTransaction.updateMany({
     where: { paystackReference: reference, type: "deposit", status: "pending" },
     data: { status: "completed" },
@@ -197,35 +197,53 @@ export const paystackWebhook = asyncHandler(async (req: Request, res: Response) 
   if (event === "charge.success" && reference) {
     const verification = await paystack.verifyTransaction(reference).catch(() => null);
     if (verification?.status === "success") await creditDeposit(reference);
-  } else if (event === "transfer.success" && reference) {
-    await prisma.escrowTransaction.updateMany({
-      where: { paystackReference: reference, type: "withdrawal", status: "pending" },
-      data: { status: "completed" },
-    });
-  } else if ((event === "transfer.failed" || event === "transfer.reversed") && reference) {
-    // Claim the pending withdrawal, then re-credit the vendor's available balance
-    const claim = await prisma.escrowTransaction.updateMany({
-      where: { paystackReference: reference, type: "withdrawal", status: "pending" },
-      data: { status: "failed" },
-    });
-    if (claim.count > 0) {
-      const tx = await prisma.escrowTransaction.findFirst({ where: { paystackReference: reference } });
-      if (tx) {
-        await prisma.escrowWallet.update({
-          where: { vendorId: tx.vendorId },
-          data: { available: { increment: Number(tx.amount) } },
-        });
-        await notifyUser(
-          tx.vendorId,
-          "Withdrawal failed",
-          `₦${Number(tx.amount).toLocaleString()} was returned to your available balance — the transfer ${event === "transfer.reversed" ? "was reversed" : "failed"}.`,
-          "withdrawal"
-        );
-      }
-    }
+  } else if (event?.startsWith("transfer.") && reference) {
+    await applyTransferOutcome(reference, event.slice("transfer.".length));
   }
 
   res.json({ success: true });
+});
+
+// Applies a terminal transfer status to a pending withdrawal — shared by the
+// webhook handler and the escrow reconciler. Returns true when a tx changed.
+export async function applyTransferOutcome(reference: string, status: string): Promise<boolean> {
+  if (status === "success") {
+    const r = await prisma.escrowTransaction.updateMany({
+      where: { paystackReference: reference, type: "withdrawal", status: "pending" },
+      data: { status: "completed" },
+    });
+    return r.count > 0;
+  }
+  if (status !== "failed" && status !== "reversed") return false;
+
+  // Claim the pending withdrawal, then re-credit the vendor's available balance
+  const claim = await prisma.escrowTransaction.updateMany({
+    where: { paystackReference: reference, type: "withdrawal", status: "pending" },
+    data: { status: "failed" },
+  });
+  if (claim.count === 0) return false;
+
+  const tx = await prisma.escrowTransaction.findFirst({ where: { paystackReference: reference } });
+  if (tx) {
+    await prisma.escrowWallet.update({
+      where: { vendorId: tx.vendorId },
+      data: { available: { increment: Number(tx.amount) } },
+    });
+    await notifyUser(
+      tx.vendorId,
+      "Withdrawal failed",
+      `₦${Number(tx.amount).toLocaleString()} was returned to your available balance — the transfer ${status === "reversed" ? "was reversed" : "failed"}.`,
+      "withdrawal"
+    );
+  }
+  return true;
+}
+
+// POST /api/escrow/reconcile — admin-triggered sweep (also runs on a timer)
+export const reconcileNow = asyncHandler(async (_req: Request, res: Response) => {
+  const { reconcileEscrow } = await import("../services/escrowReconciler");
+  const result = await reconcileEscrow();
+  res.json({ success: true, data: result });
 });
 
 // ─── SHARED ESCROW ENGINE ────────────────────────────────────────────────────

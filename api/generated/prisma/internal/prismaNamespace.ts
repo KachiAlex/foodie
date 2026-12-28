@@ -1923,7 +1923,6 @@ export const MenuItemScalarFieldEnum = {
   category: 'category',
   imageUrl: 'imageUrl',
   isAvailable: 'isAvailable',
-  isFeatured: 'isFeatured',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

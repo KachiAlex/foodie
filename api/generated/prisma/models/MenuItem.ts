@@ -43,7 +43,6 @@ export type MenuItemMinAggregateOutputType = {
   category: string | null
   imageUrl: string | null
   isAvailable: boolean | null
-  isFeatured: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -57,7 +56,6 @@ export type MenuItemMaxAggregateOutputType = {
   category: string | null
   imageUrl: string | null
   isAvailable: boolean | null
-  isFeatured: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -71,7 +69,6 @@ export type MenuItemCountAggregateOutputType = {
   category: number
   imageUrl: number
   isAvailable: number
-  isFeatured: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -95,7 +92,6 @@ export type MenuItemMinAggregateInputType = {
   category?: true
   imageUrl?: true
   isAvailable?: true
-  isFeatured?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -109,7 +105,6 @@ export type MenuItemMaxAggregateInputType = {
   category?: true
   imageUrl?: true
   isAvailable?: true
-  isFeatured?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -123,7 +118,6 @@ export type MenuItemCountAggregateInputType = {
   category?: true
   imageUrl?: true
   isAvailable?: true
-  isFeatured?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -224,7 +218,6 @@ export type MenuItemGroupByOutputType = {
   category: string
   imageUrl: string | null
   isAvailable: boolean
-  isFeatured: boolean
   createdAt: Date
   updatedAt: Date
   _count: MenuItemCountAggregateOutputType | null
@@ -261,7 +254,6 @@ export type MenuItemWhereInput = {
   category?: Prisma.StringFilter<"MenuItem"> | string
   imageUrl?: Prisma.StringNullableFilter<"MenuItem"> | string | null
   isAvailable?: Prisma.BoolFilter<"MenuItem"> | boolean
-  isFeatured?: Prisma.BoolFilter<"MenuItem"> | boolean
   createdAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
   vendor?: Prisma.XOR<Prisma.VendorProfileScalarRelationFilter, Prisma.VendorProfileWhereInput>
@@ -277,7 +269,6 @@ export type MenuItemOrderByWithRelationInput = {
   category?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   isAvailable?: Prisma.SortOrder
-  isFeatured?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   vendor?: Prisma.VendorProfileOrderByWithRelationInput
@@ -296,7 +287,6 @@ export type MenuItemWhereUniqueInput = Prisma.AtLeast<{
   category?: Prisma.StringFilter<"MenuItem"> | string
   imageUrl?: Prisma.StringNullableFilter<"MenuItem"> | string | null
   isAvailable?: Prisma.BoolFilter<"MenuItem"> | boolean
-  isFeatured?: Prisma.BoolFilter<"MenuItem"> | boolean
   createdAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
   vendor?: Prisma.XOR<Prisma.VendorProfileScalarRelationFilter, Prisma.VendorProfileWhereInput>
@@ -312,7 +302,6 @@ export type MenuItemOrderByWithAggregationInput = {
   category?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   isAvailable?: Prisma.SortOrder
-  isFeatured?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.MenuItemCountOrderByAggregateInput
@@ -334,7 +323,6 @@ export type MenuItemScalarWhereWithAggregatesInput = {
   category?: Prisma.StringWithAggregatesFilter<"MenuItem"> | string
   imageUrl?: Prisma.StringNullableWithAggregatesFilter<"MenuItem"> | string | null
   isAvailable?: Prisma.BoolWithAggregatesFilter<"MenuItem"> | boolean
-  isFeatured?: Prisma.BoolWithAggregatesFilter<"MenuItem"> | boolean
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"MenuItem"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"MenuItem"> | Date | string
 }
@@ -347,7 +335,6 @@ export type MenuItemCreateInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
   vendor: Prisma.VendorProfileCreateNestedOneWithoutMenuItemsInput
@@ -363,7 +350,6 @@ export type MenuItemUncheckedCreateInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
   offers?: Prisma.VendorMarketOfferUncheckedCreateNestedManyWithoutMenuItemInput
@@ -377,7 +363,6 @@ export type MenuItemUpdateInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   vendor?: Prisma.VendorProfileUpdateOneRequiredWithoutMenuItemsNestedInput
@@ -393,7 +378,6 @@ export type MenuItemUncheckedUpdateInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   offers?: Prisma.VendorMarketOfferUncheckedUpdateManyWithoutMenuItemNestedInput
@@ -408,7 +392,6 @@ export type MenuItemCreateManyInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -421,7 +404,6 @@ export type MenuItemUpdateManyMutationInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -435,7 +417,6 @@ export type MenuItemUncheckedUpdateManyInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -459,7 +440,6 @@ export type MenuItemCountOrderByAggregateInput = {
   category?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   isAvailable?: Prisma.SortOrder
-  isFeatured?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -477,7 +457,6 @@ export type MenuItemMaxOrderByAggregateInput = {
   category?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   isAvailable?: Prisma.SortOrder
-  isFeatured?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -491,7 +470,6 @@ export type MenuItemMinOrderByAggregateInput = {
   category?: Prisma.SortOrder
   imageUrl?: Prisma.SortOrder
   isAvailable?: Prisma.SortOrder
-  isFeatured?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -577,7 +555,6 @@ export type MenuItemCreateWithoutVendorInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
   offers?: Prisma.VendorMarketOfferCreateNestedManyWithoutMenuItemInput
@@ -591,7 +568,6 @@ export type MenuItemUncheckedCreateWithoutVendorInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
   offers?: Prisma.VendorMarketOfferUncheckedCreateNestedManyWithoutMenuItemInput
@@ -635,7 +611,6 @@ export type MenuItemScalarWhereInput = {
   category?: Prisma.StringFilter<"MenuItem"> | string
   imageUrl?: Prisma.StringNullableFilter<"MenuItem"> | string | null
   isAvailable?: Prisma.BoolFilter<"MenuItem"> | boolean
-  isFeatured?: Prisma.BoolFilter<"MenuItem"> | boolean
   createdAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"MenuItem"> | Date | string
 }
@@ -648,7 +623,6 @@ export type MenuItemCreateWithoutOffersInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
   vendor: Prisma.VendorProfileCreateNestedOneWithoutMenuItemsInput
@@ -663,7 +637,6 @@ export type MenuItemUncheckedCreateWithoutOffersInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -692,7 +665,6 @@ export type MenuItemUpdateWithoutOffersInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   vendor?: Prisma.VendorProfileUpdateOneRequiredWithoutMenuItemsNestedInput
@@ -707,7 +679,6 @@ export type MenuItemUncheckedUpdateWithoutOffersInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -720,7 +691,6 @@ export type MenuItemCreateManyVendorInput = {
   category: string
   imageUrl?: string | null
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -733,7 +703,6 @@ export type MenuItemUpdateWithoutVendorInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   offers?: Prisma.VendorMarketOfferUpdateManyWithoutMenuItemNestedInput
@@ -747,7 +716,6 @@ export type MenuItemUncheckedUpdateWithoutVendorInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   offers?: Prisma.VendorMarketOfferUncheckedUpdateManyWithoutMenuItemNestedInput
@@ -761,7 +729,6 @@ export type MenuItemUncheckedUpdateManyWithoutVendorInput = {
   category?: Prisma.StringFieldUpdateOperationsInput | string
   imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isAvailable?: Prisma.BoolFieldUpdateOperationsInput | boolean
-  isFeatured?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -806,7 +773,6 @@ export type MenuItemSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   category?: boolean
   imageUrl?: boolean
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   vendor?: boolean | Prisma.VendorProfileDefaultArgs<ExtArgs>
@@ -823,7 +789,6 @@ export type MenuItemSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   category?: boolean
   imageUrl?: boolean
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   vendor?: boolean | Prisma.VendorProfileDefaultArgs<ExtArgs>
@@ -838,7 +803,6 @@ export type MenuItemSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   category?: boolean
   imageUrl?: boolean
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   vendor?: boolean | Prisma.VendorProfileDefaultArgs<ExtArgs>
@@ -853,12 +817,11 @@ export type MenuItemSelectScalar = {
   category?: boolean
   imageUrl?: boolean
   isAvailable?: boolean
-  isFeatured?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type MenuItemOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "vendorId" | "name" | "description" | "price" | "category" | "imageUrl" | "isAvailable" | "isFeatured" | "createdAt" | "updatedAt", ExtArgs["result"]["menuItem"]>
+export type MenuItemOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "vendorId" | "name" | "description" | "price" | "category" | "imageUrl" | "isAvailable" | "createdAt" | "updatedAt", ExtArgs["result"]["menuItem"]>
 export type MenuItemInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   vendor?: boolean | Prisma.VendorProfileDefaultArgs<ExtArgs>
   offers?: boolean | Prisma.MenuItem$offersArgs<ExtArgs>
@@ -886,7 +849,6 @@ export type $MenuItemPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     category: string
     imageUrl: string | null
     isAvailable: boolean
-    isFeatured: boolean
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["menuItem"]>
@@ -1322,7 +1284,6 @@ export interface MenuItemFieldRefs {
   readonly category: Prisma.FieldRef<"MenuItem", 'String'>
   readonly imageUrl: Prisma.FieldRef<"MenuItem", 'String'>
   readonly isAvailable: Prisma.FieldRef<"MenuItem", 'Boolean'>
-  readonly isFeatured: Prisma.FieldRef<"MenuItem", 'Boolean'>
   readonly createdAt: Prisma.FieldRef<"MenuItem", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"MenuItem", 'DateTime'>
 }

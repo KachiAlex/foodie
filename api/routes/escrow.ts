@@ -20,6 +20,7 @@ router.post("/verify-payment", escrowController.verifyPayment);        // called
 router.post("/webhook", escrowController.paystackWebhook);             // Paystack webhook URL (signature-verified)
 router.post("/release/:orderId", authenticate, requireRole("admin"), escrowController.releaseEscrow);
 router.post("/refund/:orderId", authenticate, requireRole("admin"), escrowController.refundEscrow);
+router.post("/reconcile", authenticate, requireRole("admin"), escrowController.reconcileNow);
 
 // Wallet operations
 router.post("/deposit", authenticate, requireRole("admin"), validate(legacyDepositSchema), escrowController.deposit);
