@@ -36,6 +36,19 @@ export interface TransferRecipientResult {
   recipient_code: string;
 }
 
+export interface ResolveAccountResult {
+  account_number: string;
+  account_name: string;
+  bank_id: number;
+}
+
+export async function resolveAccount(account_number: string, bank_code: string): Promise<ResolveAccountResult> {
+  return paystackRequest<ResolveAccountResult>(
+    "GET",
+    `/bank/resolve?account_number=${encodeURIComponent(account_number)}&bank_code=${encodeURIComponent(bank_code)}`
+  );
+}
+
 export interface TransferResult {
   transfer_code: string;
   status: string;

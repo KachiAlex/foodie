@@ -443,43 +443,60 @@ export const withdraw = asyncHandler(async (req: Request, res: Response) => {
     bank_code: string;
   };
 
-  const wallet = await prisma.escrowWallet.findUnique({ where: { vendorId: vendor.id } });
-  if (!wallet || Number(wallet.available) < amount) {
+  // Resolve the account first — surfaces typos/bad bank codes before any money
+  // moves, and gives us the bank's own account-holder name for the recipient.
+  let resolved;
+  try {
+    resolved = await paystack.resolveAccount(account_number, bank_code);
+  } catch {
+    res.status(400).json({ success: false, error: { message: "Could not resolve that account number with the selected bank" } });
+    return;
+  }
+
+  // Atomic conditional debit — concurrent withdraws can't both pass the check.
+  const debit = await prisma.escrowWallet.updateMany({
+    where: { vendorId: vendor.id, available: { gte: amount } },
+    data: { available: { decrement: amount } },
+  });
+  if (debit.count === 0) {
     res.status(400).json({ success: false, error: { message: "Insufficient available balance" } });
     return;
   }
 
-  const recipient = await paystack.createTransferRecipient({
-    name: vendor.name,
-    account_number,
-    bank_code,
-  });
+  try {
+    const recipient = await paystack.createTransferRecipient({
+      name: resolved.account_name,
+      account_number,
+      bank_code,
+    });
 
-  const reference = `fdm_withdraw_${vendor.id}_${Date.now()}`;
-  const transfer = await paystack.initiateTransfer({
-    amount,
-    recipient: recipient.recipient_code,
-    reason: "ChopVela vendor payout",
-    reference,
-  });
-
-  await prisma.escrowWallet.update({
-    where: { vendorId: vendor.id },
-    data: { available: { decrement: amount } },
-  });
-
-  const tx = await prisma.escrowTransaction.create({
-    data: {
-      vendorId: vendor.id,
+    const reference = `fdm_withdraw_${vendor.id}_${Date.now()}`;
+    const transfer = await paystack.initiateTransfer({
       amount,
-      type: "withdrawal",
-      status: transfer.status === "success" ? "completed" : "pending",
-      paystackReference: reference,
-      metadata: JSON.stringify({ transfer_code: transfer.transfer_code }),
-    },
-  });
+      recipient: recipient.recipient_code,
+      reason: "ChopVela vendor payout",
+      reference,
+    });
 
-  res.json({ success: true, data: tx });
+    const tx = await prisma.escrowTransaction.create({
+      data: {
+        vendorId: vendor.id,
+        amount,
+        type: "withdrawal",
+        status: transfer.status === "success" ? "completed" : "pending",
+        paystackReference: reference,
+        metadata: JSON.stringify({ transfer_code: transfer.transfer_code, account_name: resolved.account_name }),
+      },
+    });
+
+    res.json({ success: true, data: tx });
+  } catch (err) {
+    await prisma.escrowWallet.update({
+      where: { vendorId: vendor.id },
+      data: { available: { increment: amount } },
+    });
+    throw err;
+  }
 });
 
 // ─── LEGACY deposit kept for admin use ────────────────────────────────────────
