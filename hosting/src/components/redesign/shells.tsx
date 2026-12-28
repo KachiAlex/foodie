@@ -278,9 +278,23 @@ export function AppShell({
     return (new URLSearchParams(location.search).get("tab") ?? "overview") === tab;
   };
 
+  useEffect(() => {
+    if (!sideOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [sideOpen]);
+
   const sidebarBody = (
     <>
-      <Brand />
+      <div className="sidebar-top row between">
+        <Brand />
+        <button className="sidebar-close" aria-label="Close menu" onClick={() => setSideOpen(false)}>
+          <Ic n="close" />
+        </button>
+      </div>
       <div className="workspace row">
         <Avatar name={user?.name ?? meta.name} sm />
         <div className="grow">
