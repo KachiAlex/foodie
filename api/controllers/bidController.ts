@@ -15,8 +15,12 @@ async function notify(userId: string, title: string, body: string, type: string)
 
 export const listBids = asyncHandler(async (req: Request, res: Response) => {
   const requestId = req.query.requestId as string | undefined;
+  const user = (req as Request & { user?: AuthUser }).user;
+  // Scope by role: admins see all; vendors their own bids; buyers bids on their requests
+  const roleScope =
+    user?.role === "admin" ? undefined : user?.role === "vendor" ? { vendorId: user.id } : { request: { buyerId: user?.id ?? "none" } };
   const data = await prisma.bid.findMany({
-    where: requestId ? { requestId } : undefined,
+    where: { ...(requestId ? { requestId } : {}), ...(roleScope ?? {}) },
     orderBy: { createdAt: "desc" },
     include: {
       vendor: { select: { id: true, name: true, vendorProfile: true } },

@@ -100,6 +100,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setMenuItems(menuData);
         setVendorMetrics(metricData);
         setVendorOpenRequests(openReqData);
+      } else if (role === "buyer") {
+        setBids(await fetchBids());
+        setVendorOrders([]);
+        setMenuItems([]);
+        setVendorMetrics([]);
+        setVendorOpenRequests([]);
       } else {
         setBids([]);
         setVendorOrders([]);
