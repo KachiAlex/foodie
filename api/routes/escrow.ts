@@ -16,7 +16,8 @@ router.get("/banks", authenticate, escrowController.getBanks);
 
 // Paystack payment flow
 router.post("/initiate-payment", authenticate, validate(initiatePaymentSchema), escrowController.initiatePayment);
-router.post("/verify-payment", escrowController.verifyPayment);        // also used as webhook (no auth)
+router.post("/verify-payment", escrowController.verifyPayment);        // called by frontend after Paystack redirect (no auth)
+router.post("/webhook", escrowController.paystackWebhook);             // Paystack webhook URL (signature-verified)
 router.post("/release/:orderId", authenticate, requireRole("admin"), escrowController.releaseEscrow);
 router.post("/refund/:orderId", authenticate, requireRole("admin"), escrowController.refundEscrow);
 

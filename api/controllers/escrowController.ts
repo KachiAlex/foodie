@@ -122,17 +122,19 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
 
-  // Atomically claim the pending deposit — concurrent verifies can't double-credit
+  const credited = await creditDeposit(reference);
+  res.json({ success: true, data: credited ? { status: "success", orderId: credited } : { status: "already_processed" } });
+});
+
+// Atomically claim a pending deposit and fund the vendor's pending balance.
+// Returns the orderId on credit, null if already processed/unknown.
+async function creditDeposit(reference: string): Promise<string | null> {
   const claim = await prisma.escrowTransaction.updateMany({
     where: { paystackReference: reference, type: "deposit", status: "pending" },
     data: { status: "completed" },
   });
 
-  if (claim.count === 0) {
-    // Idempotent — already processed or expired
-    res.json({ success: true, data: { status: "already_processed" } });
-    return;
-  }
+  if (claim.count === 0) return null;
 
   const escrowTx = await prisma.escrowTransaction.findFirst({
     where: { paystackReference: reference, type: "deposit" },
@@ -168,7 +170,62 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
     });
   }
 
-  res.json({ success: true, data: { status: "success", orderId } });
+  await notifyUser(vendorId, "Payment received", "A buyer paid into escrow — you can start preparing the order.", "payment");
+
+  return orderId;
+}
+
+// ─── PAYSTACK WEBHOOK (transfers + charges) ───────────────────────────────────
+// POST /api/escrow/webhook — register as THE Paystack webhook URL (one per account)
+
+export const paystackWebhook = asyncHandler(async (req: Request, res: Response) => {
+  const secret = process.env.PAYSTACK_SECRET_KEY ?? "";
+  const paystackSig = req.headers["x-paystack-signature"] as string | undefined;
+
+  if (secret) {
+    const hash = crypto.createHmac("sha512", secret).update(JSON.stringify(req.body)).digest("hex");
+    if (!paystackSig || hash !== paystackSig) {
+      res.status(401).json({ success: false, error: { message: "Invalid signature" } });
+      return;
+    }
+  }
+
+  const event: string | undefined = req.body?.event;
+  const data = req.body?.data;
+  const reference: string | undefined = data?.reference;
+
+  if (event === "charge.success" && reference) {
+    const verification = await paystack.verifyTransaction(reference).catch(() => null);
+    if (verification?.status === "success") await creditDeposit(reference);
+  } else if (event === "transfer.success" && reference) {
+    await prisma.escrowTransaction.updateMany({
+      where: { paystackReference: reference, type: "withdrawal", status: "pending" },
+      data: { status: "completed" },
+    });
+  } else if ((event === "transfer.failed" || event === "transfer.reversed") && reference) {
+    // Claim the pending withdrawal, then re-credit the vendor's available balance
+    const claim = await prisma.escrowTransaction.updateMany({
+      where: { paystackReference: reference, type: "withdrawal", status: "pending" },
+      data: { status: "failed" },
+    });
+    if (claim.count > 0) {
+      const tx = await prisma.escrowTransaction.findFirst({ where: { paystackReference: reference } });
+      if (tx) {
+        await prisma.escrowWallet.update({
+          where: { vendorId: tx.vendorId },
+          data: { available: { increment: Number(tx.amount) } },
+        });
+        await notifyUser(
+          tx.vendorId,
+          "Withdrawal failed",
+          `₦${Number(tx.amount).toLocaleString()} was returned to your available balance — the transfer ${event === "transfer.reversed" ? "was reversed" : "failed"}.`,
+          "withdrawal"
+        );
+      }
+    }
+  }
+
+  res.json({ success: true });
 });
 
 // ─── SHARED ESCROW ENGINE ────────────────────────────────────────────────────
