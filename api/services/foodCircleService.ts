@@ -230,6 +230,6 @@ export async function getCircleDetails(circleId: string, userId: string) {
 
   return {
     ...circle,
-    isMember: circle.members.some((m) => m.userId === userId),
+    isMember: circle.members.some((m: { userId: string }) => m.userId === userId),
   };
 }

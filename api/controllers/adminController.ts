@@ -146,12 +146,31 @@ export const listDisputes = asyncHandler(async (_req: Request, res: Response) =>
 });
 
 export const resolveDispute = asyncHandler(async (req: Request, res: Response) => {
-  const { resolution } = req.body;
+  const { resolution, action } = req.body as { resolution?: string; action?: string };
   const existing = await prisma.dispute.findUnique({ where: { id: req.params.id } });
   if (!existing) {
     res.status(404).json({ success: false, error: { message: "Dispute not found" } });
     return;
   }
+
+  // action moves real escrow money: refund_buyer returns the hold to the buyer,
+  // release_vendor pays the vendor. Omitting action just records the decision.
+  if (action === "refund_buyer" || action === "release_vendor") {
+    try {
+      if (action === "refund_buyer") {
+        await refundOrderEscrow(existing.orderId);
+      } else {
+        await releaseOrderEscrow(existing.orderId);
+      }
+    } catch (err) {
+      if (err instanceof EscrowError) {
+        res.status(err.status).json({ success: false, error: { message: err.message } });
+        return;
+      }
+      throw err;
+    }
+  }
+
   const dispute = await prisma.dispute.update({
     where: { id: req.params.id },
     data: {

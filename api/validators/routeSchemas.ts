@@ -117,6 +117,7 @@ export const legacyDepositSchema = z.object({
 
 export const resolveDisputeSchema = z.object({
   resolution: z.string().min(1, "Resolution is required"),
+  action: z.enum(["refund_buyer", "release_vendor"]).optional(),
 });
 
 export const flagVendorSchema = z.object({

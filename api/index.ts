@@ -1,4 +1,5 @@
 import "dotenv/config";
+import * as Sentry from "@sentry/node";
 import express, { Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -11,6 +12,14 @@ import { startEscrowReconciler } from "./services/escrowReconciler";
 import fs from "fs";
 import path from "path";
 import { prisma } from "./lib/prisma";
+
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.NODE_ENV || "production",
+    tracesSampleRate: 0.1,
+  });
+}
 
 const app = express();
 const httpServer = createServer(app);
@@ -234,6 +243,10 @@ app.get("/api/health", (_req: Request, res: Response) => {
 });
 
 app.use("/api", apiLimiter, routes);
+
+if (process.env.SENTRY_DSN) {
+  Sentry.setupExpressErrorHandler(app);
+}
 
 app.use(errorHandler);
 

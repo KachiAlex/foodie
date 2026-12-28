@@ -248,7 +248,7 @@ export const reconcileNow = asyncHandler(async (_req: Request, res: Response) =>
 
 // ─── SHARED ESCROW ENGINE ────────────────────────────────────────────────────
 
-async function notifyUser(userId: string, title: string, body: string, type: string) {
+export async function notifyUser(userId: string, title: string, body: string, type: string) {
   try {
     await prisma.notification.create({ data: { userId, title, body, type } });
   } catch (err) {

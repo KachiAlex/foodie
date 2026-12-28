@@ -214,7 +214,7 @@ describe("Bid / order / payment lifecycle", () => {
     expect(updatedRequest?.selectedBidId).toBeNull();
 
     const bids = await prisma.bid.findMany({ where: { requestId: postedRequest.id } });
-    expect(bids.every((b) => b.status === "active")).toBe(true);
+    expect(bids.every((b: { status: string }) => b.status === "active")).toBe(true);
   });
 
   it("moves order and request to paid after successful payment verification", async () => {

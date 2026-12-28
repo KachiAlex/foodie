@@ -146,7 +146,7 @@ export async function getVendorMatchScores(buyerId: string) {
   });
 
   const scores = await Promise.all(
-    vendors.map(async (v) => ({
+    vendors.map(async (v: any) => ({
       vendorId: v.id,
       kitchenName: v.kitchenName,
       matchScore: await calculateMatchScore(buyerId, v.id),
@@ -157,5 +157,5 @@ export async function getVendorMatchScores(buyerId: string) {
     }))
   );
 
-  return scores.sort((a, b) => b.matchScore - a.matchScore);
+  return scores.sort((a: any, b: any) => b.matchScore - a.matchScore);
 }
