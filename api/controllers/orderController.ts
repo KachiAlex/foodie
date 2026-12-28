@@ -71,7 +71,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     return;
   }
 
-  const foodCost = Math.round(Number(bid.amount) || 0);
+  const foodCost = Math.round(Number(bid.bidAmount) || 0);
   if (foodCost <= 0) {
     res.status(400).json({ success: false, error: { message: "Bid amount is invalid" } });
     return;
