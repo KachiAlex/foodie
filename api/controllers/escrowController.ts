@@ -56,6 +56,12 @@ export const initiatePayment = asyncHandler(async (req: Request, res: Response) 
     return;
   }
 
+  // Expire any previous unpaid deposit attempts so only one payable reference exists
+  await prisma.escrowTransaction.updateMany({
+    where: { orderId, type: "deposit", status: "pending" },
+    data: { status: "failed" },
+  });
+
   const reference = `fdm_${orderId}_${Date.now()}`;
   const amount = Number(order.totalAmount);
 
@@ -116,26 +122,24 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
 
-  // Find the pending escrow transaction
-  const escrowTx = await prisma.escrowTransaction.findFirst({
-    where: { paystackReference: reference, status: "pending" },
+  // Atomically claim the pending deposit — concurrent verifies can't double-credit
+  const claim = await prisma.escrowTransaction.updateMany({
+    where: { paystackReference: reference, type: "deposit", status: "pending" },
+    data: { status: "completed" },
   });
 
-  if (!escrowTx) {
-    // Idempotent — already processed
+  if (claim.count === 0) {
+    // Idempotent — already processed or expired
     res.json({ success: true, data: { status: "already_processed" } });
     return;
   }
 
-  const orderId = escrowTx.orderId!;
-  const vendorId = escrowTx.vendorId;
-  const amount = Number(escrowTx.amount);
-
-  // Mark transaction completed
-  await prisma.escrowTransaction.update({
-    where: { id: escrowTx.id },
-    data: { status: "completed" },
+  const escrowTx = await prisma.escrowTransaction.findFirst({
+    where: { paystackReference: reference, type: "deposit" },
   });
+  const orderId = escrowTx!.orderId!;
+  const vendorId = escrowTx!.vendorId;
+  const amount = Number(escrowTx!.amount);
 
   // Hold funds in vendor wallet as pending (not yet available until delivery)
   const wallet = await prisma.escrowWallet.findUnique({ where: { vendorId } });
@@ -167,47 +171,49 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
   res.json({ success: true, data: { status: "success", orderId } });
 });
 
-// ─── RELEASE ESCROW (called on delivery confirmation) ─────────────────────────
-// POST /api/escrow/release/:orderId
+// ─── SHARED ESCROW ENGINE ────────────────────────────────────────────────────
 
-export const releaseEscrow = asyncHandler(async (req: Request, res: Response) => {
-  const authUser = (req as Request & { user?: AuthUser }).user!;
-  const { orderId } = req.params;
-
-  if (authUser.role !== "admin") {
-    res.status(403).json({ success: false, error: { message: "Only admins can release escrow" } });
-    return;
+async function notifyUser(userId: string, title: string, body: string, type: string) {
+  try {
+    await prisma.notification.create({ data: { userId, title, body, type } });
+  } catch (err) {
+    console.error("[notification] failed", { title, type, error: err });
   }
+}
 
+export class EscrowError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function releaseOrderEscrow(orderId: string) {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
-  if (!order) {
-    res.status(404).json({ success: false, error: { message: "Order not found" } });
-    return;
-  }
+  if (!order) throw new EscrowError(404, "Order not found");
   if (order.status !== "delivered" && order.status !== "completed") {
-    res.status(400).json({ success: false, error: { message: "Order must be delivered before escrow release" } });
-    return;
+    throw new EscrowError(400, "Order must be delivered before escrow release");
   }
 
   const alreadyReleased = await prisma.escrowTransaction.findFirst({
-    where: { orderId, type: "release" },
+    where: { orderId, type: "release", status: "completed" },
   });
-  if (alreadyReleased) {
-    res.status(409).json({ success: false, error: { message: "Escrow already released for this order" } });
-    return;
-  }
+  if (alreadyReleased) throw new EscrowError(409, "Escrow already released for this order");
 
   const vendorId = order.vendorId;
   const amount = Number(order.totalAmount);
   const platformFee = Number(order.platformFee);
-  const releaseAmount = amount - platformFee;
+  const escrowFee = Number(order.escrowFee);
+  // Vendor earns food + their delivery charge; platform keeps platformFee + escrowFee
+  const releaseAmount = amount - platformFee - escrowFee;
 
-  // Move from pending → available in wallet
   const wallet = await prisma.escrowWallet.findUnique({ where: { vendorId } });
-  if (!wallet) {
-    res.status(404).json({ success: false, error: { message: "Vendor wallet not found" } });
-    return;
+  if (!wallet) throw new EscrowError(404, "Vendor wallet not found");
+  if (Number(wallet.pending) < amount) {
+    throw new EscrowError(400, `Wallet pending balance (₦${Number(wallet.pending).toLocaleString()}) is below the held amount — payment may not have been verified`);
   }
+
   await prisma.escrowWallet.update({
     where: { vendorId },
     data: {
@@ -217,7 +223,6 @@ export const releaseEscrow = asyncHandler(async (req: Request, res: Response) =>
     },
   });
 
-  // Record release transaction
   const tx = await prisma.escrowTransaction.create({
     data: {
       orderId,
@@ -225,17 +230,130 @@ export const releaseEscrow = asyncHandler(async (req: Request, res: Response) =>
       amount: releaseAmount,
       type: "release",
       status: "completed",
-      metadata: JSON.stringify({ platformFee }),
+      metadata: JSON.stringify({ platformFee, escrowFee, grossAmount: amount }),
     },
   });
 
-  // Mark order completed
   await prisma.order.update({
     where: { id: orderId },
-    data: { status: "completed", deliveredAt: new Date() },
+    data: { status: "completed", deliveredAt: order.deliveredAt ?? new Date() },
   });
 
-  res.json({ success: true, data: tx });
+  await notifyUser(vendorId, "Payout released", `₦${releaseAmount.toLocaleString()} is now available for withdrawal.`, "payout");
+
+  return tx;
+}
+
+export async function refundOrderEscrow(orderId: string) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { request: true } });
+  if (!order) throw new EscrowError(404, "Order not found");
+
+  const deposit = await prisma.escrowTransaction.findFirst({
+    where: { orderId, type: "deposit", status: "completed" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!deposit) throw new EscrowError(400, "No verified payment found for this order");
+
+  const alreadyRefunded = await prisma.escrowTransaction.findFirst({
+    where: { orderId, type: "refund" },
+  });
+  if (alreadyRefunded) throw new EscrowError(409, "Escrow already refunded for this order");
+
+  const vendorId = order.vendorId;
+  const amount = Number(deposit.amount);
+  const wallet = await prisma.escrowWallet.findUnique({ where: { vendorId } });
+  if (!wallet || Number(wallet.pending) < amount) {
+    throw new EscrowError(400, "Held funds are no longer in the vendor's pending balance");
+  }
+
+  // Remove the hold from the vendor wallet first — ledger is always correct
+  await prisma.escrowWallet.update({
+    where: { vendorId },
+    data: { pending: { decrement: amount } },
+  });
+
+  // Attempt the real Paystack refund; a failure leaves a pending tx for retry
+  let refundStatus: "completed" | "pending" = "completed";
+  let refundNote = "";
+  try {
+    if (deposit.paystackReference) await paystack.refundTransaction(deposit.paystackReference);
+  } catch (err) {
+    refundStatus = "pending";
+    refundNote = `Paystack refund failed — retry required: ${err instanceof Error ? err.message : "unknown"}`;
+    console.error("[escrow] Paystack refund failed", { orderId, error: err });
+  }
+
+  const tx = await prisma.escrowTransaction.create({
+    data: {
+      orderId,
+      vendorId,
+      amount,
+      type: "refund",
+      status: refundStatus,
+      paystackReference: deposit.paystackReference,
+      metadata: JSON.stringify({ buyerId: order.buyerId, note: refundNote }),
+    },
+  });
+
+  await prisma.order.update({ where: { id: orderId }, data: { status: "cancelled" } });
+  if (order.requestId) {
+    await prisma.foodRequest.update({ where: { id: order.requestId }, data: { status: "cancelled" } });
+  }
+  await prisma.dispute.updateMany({ where: { orderId, status: "open" }, data: { status: "resolved", resolution: "Refunded to buyer", resolvedAt: new Date() } });
+
+  await notifyUser(order.buyerId, "Refund processed", `₦${amount.toLocaleString()} was refunded for "${order.request?.foodName ?? "your order"}".`, "refund");
+  await notifyUser(vendorId, "Order refunded", `The escrow hold for "${order.request?.foodName ?? "an order"}" was released back to the buyer.`, "refund");
+
+  return tx;
+}
+
+// ─── RELEASE ESCROW (called on delivery confirmation) ─────────────────────────
+// POST /api/escrow/release/:orderId
+
+export const releaseEscrow = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
+  if (authUser.role !== "admin") {
+    res.status(403).json({ success: false, error: { message: "Only admins can release escrow" } });
+    return;
+  }
+  try {
+    const tx = await releaseOrderEscrow(req.params.orderId);
+    res.json({ success: true, data: tx });
+  } catch (err) {
+    if (err instanceof EscrowError) {
+      res.status(err.status).json({ success: false, error: { message: err.message } });
+      return;
+    }
+    throw err;
+  }
+});
+
+// ─── REFUND ESCROW (cancelled/disputed orders) ────────────────────────────────
+// POST /api/escrow/refund/:orderId
+
+export const refundEscrow = asyncHandler(async (req: Request, res: Response) => {
+  const authUser = (req as Request & { user?: AuthUser }).user!;
+  if (authUser.role !== "admin") {
+    res.status(403).json({ success: false, error: { message: "Only admins can process refunds" } });
+    return;
+  }
+  try {
+    const tx = await refundOrderEscrow(req.params.orderId);
+    res.json({ success: true, data: tx });
+  } catch (err) {
+    if (err instanceof EscrowError) {
+      res.status(err.status).json({ success: false, error: { message: err.message } });
+      return;
+    }
+    throw err;
+  }
+});
+
+// ─── BANK LIST (for withdraw form) ────────────────────────────────────────────
+
+export const getBanks = asyncHandler(async (_req: Request, res: Response) => {
+  const banks = await paystack.listBanks();
+  res.json({ success: true, data: banks });
 });
 
 // ─── WITHDRAW (vendor withdraws available balance) ────────────────────────────

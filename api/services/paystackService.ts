@@ -84,3 +84,20 @@ export async function initiateTransfer(params: {
     amount: Math.round(params.amount * 100),
   });
 }
+
+export interface RefundResult {
+  transaction: { id: number; status: string };
+}
+
+export async function refundTransaction(reference: string): Promise<RefundResult> {
+  return paystackRequest<RefundResult>("POST", "/refund", { transaction: reference });
+}
+
+export interface BankResult {
+  name: string;
+  code: string;
+}
+
+export async function listBanks(): Promise<BankResult[]> {
+  return paystackRequest<BankResult[]>("GET", "/bank?country=nigeria&perPage=100");
+}

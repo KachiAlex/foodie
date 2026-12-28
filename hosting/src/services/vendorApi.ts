@@ -4,9 +4,10 @@ import { api } from "./apiClient";
 
 /* Backend shape mapping */
 interface BackendWallet {
-  balance: number;
+  available: number;
+  pending: number;
   totalEarned: number;
-  totalWithdrawn: number;
+  currency: string;
 }
 
 interface BackendMenuItem {
@@ -69,9 +70,9 @@ export interface AddMenuItemPayload {
 export async function fetchVendorMetrics(): Promise<VendorMetric[]> {
   const data = await api.get<BackendWallet>("/vendors/wallet");
   return [
-    { label: "Wallet Balance", value: `₦${(data.balance || 0).toLocaleString()}`, change: "0%", trend: "up" },
+    { label: "Available", value: `₦${(data.available || 0).toLocaleString()}`, change: "0%", trend: "up" },
+    { label: "In escrow", value: `₦${(data.pending || 0).toLocaleString()}`, change: "0%", trend: "up" },
     { label: "Total Earned", value: `₦${(data.totalEarned || 0).toLocaleString()}`, change: "0%", trend: "up" },
-    { label: "Total Withdrawn", value: `₦${(data.totalWithdrawn || 0).toLocaleString()}`, change: "0%", trend: "down" },
   ];
 }
 

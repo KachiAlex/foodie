@@ -148,7 +148,7 @@ const VALID_ORDER_STATUSES = [
 ] as const;
 
 const TERMINAL_STATUSES = ["completed", "disputed", "cancelled"] as const;
-const VENDOR_STATUSES = ["accepted", "cooking", "ready_for_pickup", "delivered"] as const;
+const VENDOR_STATUSES = ["cooking", "ready_for_pickup", "delivered"] as const;
 const BUYER_STATUSES = ["picked_up", "delivered", "cancelled"] as const;
 
 export const updateStatus = asyncHandler(async (req: Request, res: Response) => {
@@ -170,19 +170,39 @@ export const updateStatus = asyncHandler(async (req: Request, res: Response) => 
   const isVendor = existing.vendorId === authUser.id;
   const isBuyer = existing.buyerId === authUser.id;
   if (authUser.role !== "admin") {
-    if (isVendor && !VENDOR_STATUSES.includes(status)) {
-      res.status(403).json({ success: false, error: { message: "Vendors can only set: accepted, cooking, ready_for_pickup, delivered" } });
-      return;
+    if (isVendor) {
+      if (!VENDOR_STATUSES.includes(status)) {
+        res.status(403).json({ success: false, error: { message: "Vendors can only set: cooking, ready_for_pickup, delivered" } });
+        return;
+      }
+      if (existing.status === "accepted") {
+        res.status(400).json({ success: false, error: { message: "Awaiting buyer payment — the order unlocks once escrow is funded" } });
+        return;
+      }
     }
-    if (isBuyer && !BUYER_STATUSES.includes(status)) {
-      res.status(403).json({ success: false, error: { message: "Buyers can only set: picked_up, delivered, cancelled" } });
-      return;
+    if (isBuyer) {
+      if (!BUYER_STATUSES.includes(status)) {
+        res.status(403).json({ success: false, error: { message: "Buyers can only set: picked_up, delivered, cancelled" } });
+        return;
+      }
+      if (status === "cancelled" && existing.status !== "accepted") {
+        res.status(400).json({ success: false, error: { message: "Paid orders can only be cancelled through a dispute — funds are held in escrow" } });
+        return;
+      }
+      if ((status === "picked_up" || status === "delivered") && existing.status === "accepted") {
+        res.status(400).json({ success: false, error: { message: "Order has not been paid for yet" } });
+        return;
+      }
     }
   }
   const order = await prisma.order.update({
     where: { id: req.params.id },
     data: { status },
   });
+
+  if (status === "cancelled" && existing.requestId) {
+    await prisma.foodRequest.update({ where: { id: existing.requestId }, data: { status: "cancelled" } });
+  }
 
   const otherParty = isVendor ? existing.buyerId : existing.vendorId;
   await notify(

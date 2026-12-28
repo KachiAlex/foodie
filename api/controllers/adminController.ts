@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { prisma } from "../lib/prisma";
+import { releaseOrderEscrow, refundOrderEscrow, EscrowError } from "./escrowController";
 
 export const getDashboardMetrics = asyncHandler(async (_req: Request, res: Response) => {
   const [totalRequests, activeBids, escrowHeld, pendingDisputes, newVendors] = await Promise.all([
@@ -87,6 +88,19 @@ export const releaseEscrow = asyncHandler(async (req: Request, res: Response) =>
     res.status(404).json({ success: false, error: { message: "Transaction not found" } });
     return;
   }
+  if (existing.orderId) {
+    try {
+      const tx = await releaseOrderEscrow(existing.orderId);
+      res.json({ success: true, data: tx });
+      return;
+    } catch (err) {
+      if (err instanceof EscrowError) {
+        res.status(err.status).json({ success: false, error: { message: err.message } });
+        return;
+      }
+      throw err;
+    }
+  }
   const tx = await prisma.escrowTransaction.update({
     where: { id: req.params.id },
     data: { status: "completed" },
@@ -99,6 +113,19 @@ export const processRefund = asyncHandler(async (req: Request, res: Response) =>
   if (!existing) {
     res.status(404).json({ success: false, error: { message: "Transaction not found" } });
     return;
+  }
+  if (existing.orderId) {
+    try {
+      const tx = await refundOrderEscrow(existing.orderId);
+      res.json({ success: true, data: tx });
+      return;
+    } catch (err) {
+      if (err instanceof EscrowError) {
+        res.status(err.status).json({ success: false, error: { message: err.message } });
+        return;
+      }
+      throw err;
+    }
   }
   const tx = await prisma.escrowTransaction.update({
     where: { id: req.params.id },

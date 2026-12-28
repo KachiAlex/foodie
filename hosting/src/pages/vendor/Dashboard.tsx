@@ -49,6 +49,7 @@ import {
   type UploadedDocument,
   type AddMenuItemPayload,
 } from "@/services/vendorApi";
+import { getWallet, getTransactions, listBanks, withdrawFunds, type EscrowWallet, type EscrowTransaction, type PaystackBank } from "@/services/paymentApi";
 import type { MenuItem, VendorOrderStage } from "@/types/domain";
 
 const PIPELINE_STAGES: VendorOrderStage["status"][] = ["New", "Cooking", "Ready", "Delivered"];
@@ -90,6 +91,12 @@ export function VendorDashboard() {
   const [docs, setDocs] = useState<UploadedDocument[]>([]);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({ kitchenName: "", streetAddress: "", city: "", state: "", landmark: "", specialties: "", offersDelivery: false, deliveryFeeNaira: "", deliveryNote: "" });
+  const [wallet, setWallet] = useState<EscrowWallet | null>(null);
+  const [walletTx, setWalletTx] = useState<EscrowTransaction[]>([]);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [banks, setBanks] = useState<PaystackBank[]>([]);
+  const [withdrawForm, setWithdrawForm] = useState({ amount: "", account: "", bankName: "" });
+  const [withdrawing, setWithdrawing] = useState(false);
   const [chartMode, setChartMode] = useState("7 days");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -150,6 +157,8 @@ export function VendorDashboard() {
     getVendorDocuments()
       .then(setDocs)
       .catch(() => {});
+    getWallet().then(setWallet).catch(() => {});
+    getTransactions().then(setWalletTx).catch(() => {});
   }, [activeTab]);
 
   const saveProfile = async () => {
@@ -757,6 +766,41 @@ export function VendorDashboard() {
               </Btn>
             </Panel>
           </div>
+          <Panel className="stack" style={{ marginTop: 16 }}>
+            <div className="row between">
+              <h2>Wallet</h2>
+              <Btn
+                v="primary"
+                sm
+                disabled={!wallet || Number(wallet.available) <= 0}
+                onClick={() => {
+                  setWithdrawOpen(true);
+                  if (banks.length === 0) listBanks().then(setBanks).catch(() => {});
+                }}
+              >
+                Withdraw funds
+              </Btn>
+            </div>
+            <div className="grid g3 m-one">
+              <Kpi label="Available" value={fmt(Number(wallet?.available ?? 0))} sub="Ready to withdraw" icon="wallet" />
+              <Kpi label="In escrow" value={fmt(Number(wallet?.pending ?? 0))} sub="Held until orders complete" icon="lock" />
+              <Kpi label="Total earned" value={fmt(Number(wallet?.totalEarned ?? 0))} sub="Lifetime payouts" icon="wallet" />
+            </div>
+            {walletTx.length ? (
+              <div className="stack" style={{ gap: 6 }}>
+                {walletTx.slice(0, 8).map((t) => (
+                  <div key={t.id} className="row between">
+                    <span className="tiny">{t.type} · {new Date(t.createdAt).toLocaleDateString()}</span>
+                    <span className="tiny">
+                      ₦{Number(t.amount).toLocaleString()} <Pill label={t.status} color={t.status === "completed" ? "green" : t.status === "failed" ? "red" : "amber"} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="tiny">No transactions yet — payments appear here once buyers pay into escrow.</p>
+            )}
+          </Panel>
         </>
       )}
 
@@ -853,6 +897,58 @@ export function VendorDashboard() {
       ) : null}
 
       {kycOpen ? <KycModal profile={profile} onClose={() => setKycOpen(false)} /> : null}
+
+      {withdrawOpen ? (
+        <Modal
+          open
+          onClose={() => setWithdrawOpen(false)}
+          title="Withdraw funds"
+          footer={
+            <>
+              <Btn v="outline" onClick={() => setWithdrawOpen(false)}>Cancel</Btn>
+              <Btn
+                v="primary"
+                disabled={withdrawing}
+                onClick={async () => {
+                  const amount = Number(withdrawForm.amount);
+                  const bank = banks.find((b) => b.name === withdrawForm.bankName);
+                  if (!amount || amount <= 0) return showToast("Enter a valid amount");
+                  if (wallet && amount > Number(wallet.available)) return showToast("Amount exceeds available balance");
+                  if (!bank) return showToast("Select your bank");
+                  if (withdrawForm.account.trim().length < 10) return showToast("Enter a valid account number");
+                  setWithdrawing(true);
+                  try {
+                    await withdrawFunds({ amount, account_number: withdrawForm.account.trim(), bank_code: bank.code });
+                    showToast("Withdrawal initiated — funds are on the way.");
+                    setWithdrawOpen(false);
+                    setWithdrawForm({ amount: "", account: "", bankName: "" });
+                    getWallet().then(setWallet).catch(() => {});
+                    getTransactions().then(setWalletTx).catch(() => {});
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "Withdrawal failed");
+                  } finally {
+                    setWithdrawing(false);
+                  }
+                }}
+              >
+                {withdrawing ? "Processing…" : "Withdraw"}
+              </Btn>
+            </>
+          }
+        >
+          <div className="stack">
+            <Notice icon="wallet" title="Payouts go to your bank account" desc="Transfers are processed by Paystack and usually arrive within minutes." />
+            <Field label="Amount (₦)" type="number" min={1} placeholder={`Available: ₦${Number(wallet?.available ?? 0).toLocaleString()}`} value={withdrawForm.amount} onChange={(e) => setWithdrawForm((f) => ({ ...f, amount: e.target.value }))} />
+            <SelectField
+              label="Bank"
+              options={banks.map((b) => b.name)}
+              value={withdrawForm.bankName}
+              onChange={(e) => setWithdrawForm((f) => ({ ...f, bankName: e.target.value }))}
+            />
+            <Field label="Account number" inputMode="numeric" maxLength={10} placeholder="10-digit NUBAN" value={withdrawForm.account} onChange={(e) => setWithdrawForm((f) => ({ ...f, account: e.target.value.replace(/\D/g, "") }))} />
+          </div>
+        </Modal>
+      ) : null}
     </AppShell>
   );
 

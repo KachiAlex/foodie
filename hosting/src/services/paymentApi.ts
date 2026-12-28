@@ -47,3 +47,16 @@ export async function getWallet(): Promise<EscrowWallet> {
 export async function getTransactions(): Promise<EscrowTransaction[]> {
   return api.get<EscrowTransaction[]>("/escrow/transactions");
 }
+
+export interface PaystackBank {
+  name: string;
+  code: string;
+}
+
+export async function listBanks(): Promise<PaystackBank[]> {
+  return api.get<PaystackBank[]>("/escrow/banks");
+}
+
+export async function withdrawFunds(payload: { amount: number; account_number: string; bank_code: string }): Promise<EscrowTransaction> {
+  return api.post<EscrowTransaction>("/escrow/withdraw", payload);
+}
