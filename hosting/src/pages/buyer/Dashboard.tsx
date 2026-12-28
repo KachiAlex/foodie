@@ -433,7 +433,21 @@ export function BuyerDashboard() {
                 </td>
                 <td data-label="Action">
                   <span className="row gap8">
-                    {o.status === "Delivered" ? (
+                    {o.rawStatus === "delivered" || o.rawStatus === "picked_up" ? (
+                      <>
+                        <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "received")}>
+                          {confirming === o.id ? "…" : "Confirm received"}
+                        </Btn>
+                        <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                      </>
+                    ) : o.rawStatus === "ready_for_pickup" && o.deliveryMethod !== "vendor_delivery" ? (
+                      <>
+                        <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "pickup")}>
+                          {confirming === o.id ? "…" : "Confirm pickup"}
+                        </Btn>
+                        <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
+                      </>
+                    ) : o.status === "Delivered" ? (
                       <>
                         <Btn v="outline" sm onClick={() => setReviewOrderId(o.id)}>Rate meal</Btn>
                         <Btn v="primary" sm disabled={reordering === o.id} onClick={() => handleReorder(o.id)}>
@@ -441,24 +455,7 @@ export function BuyerDashboard() {
                         </Btn>
                       </>
                     ) : (
-                      <>
-                        {o.rawStatus === "ready_for_pickup" && o.deliveryMethod !== "vendor_delivery" ? (
-                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "pickup")}>
-                            {confirming === o.id ? "…" : "Confirm pickup"}
-                          </Btn>
-                        ) : null}
-                        {o.rawStatus === "delivered" ? (
-                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "received")}>
-                            {confirming === o.id ? "…" : "Confirm received"}
-                          </Btn>
-                        ) : null}
-                        {o.rawStatus === "picked_up" ? (
-                          <Btn v="primary" sm disabled={confirming === o.id} onClick={() => handleConfirm(o.id, "received")}>
-                            {confirming === o.id ? "…" : "Complete order"}
-                          </Btn>
-                        ) : null}
-                        <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
-                      </>
+                      <Btn v="outline" sm onClick={() => setOrderDetail(o.id)}>View</Btn>
                     )}
                   </span>
                 </td>
