@@ -24,7 +24,12 @@ export function authenticate(req: Request, _res: Response, next: NextFunction) {
   const token = authHeader.slice(7);
 
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as AuthUser;
+    const payload = jwt.verify(token, JWT_SECRET) as AuthUser & { purpose?: string };
+    if (payload.purpose || !payload.role) {
+      const error = new Error("Unauthorized: invalid token");
+      (error as Error & { statusCode?: number }).statusCode = 401;
+      return next(error);
+    }
     (req as Request & { user?: AuthUser }).user = payload;
     next();
   } catch {

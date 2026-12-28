@@ -27,14 +27,20 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     const API_URL = import.meta.env.VITE_API_BASE || window.location.origin;
+    const token = localStorage.getItem('foodiemarket_token');
     const newSocket = io(API_URL, {
-      path: '/api/socket.io'
+      path: '/api/socket.io',
+      auth: { token },
     });
 
     newSocket.on('connect', () => {
       console.log('[socket] Connected to server');
       setConnected(true);
-      newSocket.emit('join', user.id);
+    });
+
+    newSocket.on('connect_error', (err) => {
+      console.warn('[socket] Connection failed:', err.message);
+      setConnected(false);
     });
 
     newSocket.on('notification', (notification: any) => {

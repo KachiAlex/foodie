@@ -29,24 +29,38 @@ app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 // Dynamic Meta Tags for Social Sharing (Reach)
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function injectMeta(
   html: string,
   meta: { title: string; description: string; image: string; url: string; jsonLd?: object }
 ): string {
+  const title = escapeHtml(String(meta.title ?? ""));
+  const description = escapeHtml(String(meta.description ?? ""));
+  const image = escapeHtml(String(meta.image ?? ""));
+  const url = escapeHtml(String(meta.url ?? ""));
   let out = html
-    .replace(/<title>.*?<\/title>/g, `<title>${meta.title}</title>`)
-    .replace(/<meta name="description" content=".*?" \/>/g, `<meta name="description" content="${meta.description}" />`)
-    .replace(/<meta property="og:title" content=".*?" \/>/g, `<meta property="og:title" content="${meta.title}" />`)
-    .replace(/<meta property="og:description" content=".*?" \/>/g, `<meta property="og:description" content="${meta.description}" />`)
-    .replace(/<meta property="og:image" content=".*?" \/>/g, `<meta property="og:image" content="${meta.image}" />`)
-    .replace(/<meta property="og:url" content=".*?" \/>/g, `<meta property="og:url" content="${meta.url}" />`)
-    .replace(/<meta property="twitter:title" content=".*?" \/>/g, `<meta property="twitter:title" content="${meta.title}" />`)
-    .replace(/<meta property="twitter:description" content=".*?" \/>/g, `<meta property="twitter:description" content="${meta.description}" />`)
-    .replace(/<meta property="twitter:image" content=".*?" \/>/g, `<meta property="twitter:image" content="${meta.image}" />`);
+    .replace(/<title>.*?<\/title>/g, `<title>${title}</title>`)
+    .replace(/<meta name="description" content=".*?" \/>/g, `<meta name="description" content="${description}" />`)
+    .replace(/<meta property="og:title" content=".*?" \/>/g, `<meta property="og:title" content="${title}" />`)
+    .replace(/<meta property="og:description" content=".*?" \/>/g, `<meta property="og:description" content="${description}" />`)
+    .replace(/<meta property="og:image" content=".*?" \/>/g, `<meta property="og:image" content="${image}" />`)
+    .replace(/<meta property="og:url" content=".*?" \/>/g, `<meta property="og:url" content="${url}" />`)
+    .replace(/<meta property="twitter:title" content=".*?" \/>/g, `<meta property="twitter:title" content="${title}" />`)
+    .replace(/<meta property="twitter:description" content=".*?" \/>/g, `<meta property="twitter:description" content="${description}" />`)
+    .replace(/<meta property="twitter:image" content=".*?" \/>/g, `<meta property="twitter:image" content="${image}" />`);
   if (meta.jsonLd) {
+    const safeJson = JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c");
     out = out.replace(
       "</head>",
-      `<script type="application/ld+json">${JSON.stringify(meta.jsonLd)}</script>\n  </head>`
+      `<script type="application/ld+json">${safeJson}</script>\n  </head>`
     );
   }
   return out;
@@ -181,6 +195,9 @@ app.get("/sitemap.xml", async (_req, res) => {
 });
 
 app.use(helmet());
+// Raw body for Paystack webhook signature verification (must run before express.json)
+app.use("/api/escrow/webhook", express.raw({ type: "application/json", limit: "256kb" }));
+app.use("/api/escrow/verify-payment", express.raw({ type: "application/json", limit: "256kb" }));
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(setupCors());

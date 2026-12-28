@@ -94,21 +94,36 @@ export const initiatePayment = asyncHandler(async (req: Request, res: Response) 
 // POST /api/escrow/verify-payment
 // Body: { reference } or Paystack webhook payload
 
+function rawBodyOf(req: Request): Buffer {
+  return Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
+}
+
+function parsedBody(req: Request): any {
+  if (Buffer.isBuffer(req.body)) {
+    try {
+      return JSON.parse(req.body.toString("utf8") || "{}");
+    } catch {
+      return {};
+    }
+  }
+  return req.body ?? {};
+}
+
 export const verifyPayment = asyncHandler(async (req: Request, res: Response) => {
   // Paystack webhook signature verification
   const paystackSig = req.headers["x-paystack-signature"] as string | undefined;
   const secret = process.env.PAYSTACK_SECRET_KEY ?? "";
 
   if (paystackSig) {
-    const hash = crypto.createHmac("sha512", secret).update(JSON.stringify(req.body)).digest("hex");
+    const hash = crypto.createHmac("sha512", secret).update(rawBodyOf(req)).digest("hex");
     if (hash !== paystackSig) {
       res.status(401).json({ success: false, error: { message: "Invalid signature" } });
       return;
     }
   }
 
-  const reference: string =
-    req.body?.data?.reference ?? req.body?.reference;
+  const body = parsedBody(req);
+  const reference: string = body?.data?.reference ?? body?.reference;
 
   if (!reference) {
     res.status(400).json({ success: false, error: { message: "reference required" } });
@@ -183,15 +198,18 @@ export const paystackWebhook = asyncHandler(async (req: Request, res: Response) 
   const paystackSig = req.headers["x-paystack-signature"] as string | undefined;
 
   if (secret) {
-    const hash = crypto.createHmac("sha512", secret).update(JSON.stringify(req.body)).digest("hex");
+    const hash = crypto.createHmac("sha512", secret).update(rawBodyOf(req)).digest("hex");
     if (!paystackSig || hash !== paystackSig) {
       res.status(401).json({ success: false, error: { message: "Invalid signature" } });
       return;
     }
+  } else {
+    console.warn("[webhook] PAYSTACK_SECRET_KEY not set — signature verification disabled");
   }
 
-  const event: string | undefined = req.body?.event;
-  const data = req.body?.data;
+  const body = parsedBody(req);
+  const event: string | undefined = body?.event;
+  const data = body?.data;
   const reference: string | undefined = data?.reference;
 
   if (event === "charge.success" && reference) {

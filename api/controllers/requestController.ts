@@ -15,8 +15,11 @@ async function notify(userId: string, title: string, body: string, type: string)
 }
 
 export const listRequests = asyncHandler(async (req: Request, res: Response) => {
-  const buyerId = req.query.buyerId as string | undefined;
+  const authUser = (req as Request & { user?: AuthUser }).user;
+  const buyerIdParam = req.query.buyerId as string | undefined;
   const updatedAfter = req.query.updatedAfter as string | undefined;
+  const buyerId =
+    authUser?.role === "admin" ? buyerIdParam : authUser?.role === "buyer" ? authUser.id : undefined;
   const data = await prisma.foodRequest.findMany({
     where: {
       ...(buyerId ? { buyerId } : {}),
@@ -31,7 +34,7 @@ export const listRequests = asyncHandler(async (req: Request, res: Response) => 
     },
     orderBy: { createdAt: "desc" },
     include: {
-      buyer: { select: { id: true, name: true, email: true } },
+      buyer: { select: { id: true, name: true } },
       bids: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -39,7 +42,6 @@ export const listRequests = asyncHandler(async (req: Request, res: Response) => 
             select: {
               id: true,
               name: true,
-              email: true,
               vendorProfile: true,
             },
           },

@@ -31,16 +31,15 @@ export interface R2UploadResult {
 }
 
 export async function uploadToR2(
-  fileBase64: string,
+  file: string | Buffer,
   key: string,
   contentType: string = "image/jpeg"
 ): Promise<R2UploadResult> {
   const client = getClient();
 
-  const base64Data = fileBase64.includes(",")
-    ? fileBase64.split(",")[1]
-    : fileBase64;
-  const body = Buffer.from(base64Data, "base64");
+  const body = Buffer.isBuffer(file)
+    ? file
+    : Buffer.from(file.includes(",") ? file.split(",")[1] : file, "base64");
 
   await client.send(
     new PutObjectCommand({

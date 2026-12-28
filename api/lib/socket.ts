@@ -1,5 +1,9 @@
-import { Server as SocketServer } from "socket.io";
+import { Server as SocketServer, Socket } from "socket.io";
 import { Server as HttpServer } from "http";
+import jwt from "jsonwebtoken";
+import { getJwtSecret } from "./security";
+
+const JWT_SECRET = getJwtSecret();
 
 let io: SocketServer;
 
@@ -7,21 +11,41 @@ export function initSocket(server: HttpServer) {
   io = new SocketServer(server, {
     path: "/api/socket.io",
     cors: {
-      origin: "*",
-      methods: ["GET", "POST"]
+      origin: [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://chopvela.com.ng",
+        "https://www.chopvela.com.ng",
+      ],
+      methods: ["GET", "POST"],
+      credentials: true,
+    }
+  });
+
+  io.use((socket: Socket, next) => {
+    const token =
+      (socket.handshake.auth?.token as string | undefined) ??
+      (socket.handshake.headers.authorization?.startsWith("Bearer ")
+        ? socket.handshake.headers.authorization.slice(7)
+        : undefined);
+    if (!token) return next(new Error("Unauthorized"));
+    try {
+      const payload = jwt.verify(token, JWT_SECRET) as { id: string; role?: string; purpose?: string };
+      if (payload.purpose || !payload.id) return next(new Error("Unauthorized"));
+      socket.data.userId = payload.id;
+      next();
+    } catch {
+      next(new Error("Unauthorized"));
     }
   });
 
   io.on("connection", (socket) => {
-    console.log(`[socket] User connected: ${socket.id}`);
-
-    socket.on("join", (userId: string) => {
-      socket.join(userId);
-      console.log(`[socket] User ${userId} joined room`);
-    });
+    const userId = socket.data.userId as string;
+    socket.join(userId);
+    console.log(`[socket] User ${userId} connected: ${socket.id}`);
 
     socket.on("disconnect", () => {
-      console.log(`[socket] User disconnected: ${socket.id}`);
+      console.log(`[socket] User ${userId} disconnected: ${socket.id}`);
     });
   });
 

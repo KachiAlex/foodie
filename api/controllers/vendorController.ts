@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { prisma } from "../lib/prisma";
 import { uploadToR2 } from "../lib/r2";
+import { validateBase64Upload } from "../lib/uploadValidation";
 import crypto from "crypto";
 
 export const listVendors = asyncHandler(async (_req: Request, res: Response) => {
@@ -235,11 +236,18 @@ export const uploadDocument = asyncHandler(async (req: Request, res: Response) =
     return;
   }
 
-  const mimeMatch = /^data:([\w/+.-]+);base64,/.exec(fileBase64);
-  const contentType = mimeMatch?.[1] ?? "image/jpeg";
-  const ext = contentType.split("/")[1]?.split("+")[0] ?? "jpg";
-  const key = `foodie/vendors/${vendorId}/${crypto.randomUUID()}.${ext}`;
-  const uploadResult = await uploadToR2(fileBase64, key, contentType);
+  const validated = validateBase64Upload(fileBase64, [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+  ]);
+  if ("error" in validated) {
+    res.status(400).json({ success: false, error: { message: validated.error } });
+    return;
+  }
+  const key = `foodie/vendors/${vendorId}/${crypto.randomUUID()}.${validated.ext}`;
+  const uploadResult = await uploadToR2(validated.buffer, key, validated.contentType);
 
   const doc = await prisma.vendorDocument.create({
     data: {

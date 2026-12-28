@@ -40,38 +40,47 @@ export const listOrders = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const createOrder = asyncHandler(async (req: Request, res: Response) => {
-  const {
-    requestId,
-    vendorId,
-    bidId,
-    foodCost,
-    deliveryFee,
-    platformFee,
-    escrowFee,
-    totalAmount,
-    deliveryMethod,
-  } = req.body;
+  const { requestId, vendorId, bidId, deliveryMethod } = req.body;
 
   const buyerId = (req as Request & { user?: { id: string } }).user?.id;
   if (!buyerId) {
     res.status(401).json({ success: false, error: { message: "Unauthorized" } });
     return;
   }
-  if (!vendorId) {
-    res.status(400).json({ success: false, error: { message: "vendorId is required" } });
-    return;
-  }
-  if (!requestId || !bidId) {
-    res.status(400).json({ success: false, error: { message: "requestId and bidId are required" } });
+  if (!requestId || !bidId || !vendorId) {
+    res.status(400).json({ success: false, error: { message: "requestId, bidId and vendorId are required" } });
     return;
   }
 
-  if (deliveryMethod === "vendor_delivery") {
-    const vp = await prisma.vendorProfile.findUnique({ where: { userId: vendorId } });
-    if (!vp?.offersDelivery) {
-      res.status(400).json({ success: false, error: { message: "This vendor does not offer delivery" } });
-      return;
-    }
+  const request = await prisma.foodRequest.findUnique({
+    where: { id: requestId },
+    select: { buyerId: true, status: true },
+  });
+  if (!request) {
+    res.status(404).json({ success: false, error: { message: "Request not found" } });
+    return;
+  }
+  if (request.buyerId !== buyerId) {
+    res.status(403).json({ success: false, error: { message: "You can only order on your own requests" } });
+    return;
+  }
+
+  const bid = await prisma.bid.findUnique({ where: { id: bidId } });
+  if (!bid || bid.requestId !== requestId || bid.vendorId !== vendorId) {
+    res.status(400).json({ success: false, error: { message: "Bid does not match this request and vendor" } });
+    return;
+  }
+
+  const foodCost = Math.round(Number(bid.amount) || 0);
+  if (foodCost <= 0) {
+    res.status(400).json({ success: false, error: { message: "Bid amount is invalid" } });
+    return;
+  }
+
+  const vp = await prisma.vendorProfile.findUnique({ where: { userId: vendorId } });
+  if (deliveryMethod === "vendor_delivery" && !vp?.offersDelivery) {
+    res.status(400).json({ success: false, error: { message: "This vendor does not offer delivery" } });
+    return;
   }
 
   const existingActiveOrder = await prisma.order.findFirst({
@@ -85,17 +94,22 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     return;
   }
 
+  const deliveryFee = deliveryMethod === "vendor_delivery" ? Math.round(Number(vp?.deliveryFeeNaira) || 0) : 0;
+  const platformFee = Math.round(foodCost * 0.05);
+  const escrowFee = Math.round(foodCost * 0.02);
+  const totalAmount = foodCost + deliveryFee + platformFee + escrowFee;
+
   const order = await prisma.order.create({
     data: {
       requestId,
       buyerId,
       vendorId,
       bidId,
-      foodCost: Number(foodCost) || 0,
-      deliveryFee: Number(deliveryFee) || 0,
-      platformFee: Number(platformFee) || 0,
-      escrowFee: Number(escrowFee) || 0,
-      totalAmount: Number(totalAmount) || 0,
+      foodCost,
+      deliveryFee,
+      platformFee,
+      escrowFee,
+      totalAmount,
       deliveryMethod: deliveryMethod === "vendor_delivery" ? "vendor_delivery" : "pickup",
       status: "accepted",
     },

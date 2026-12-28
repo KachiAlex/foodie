@@ -197,7 +197,7 @@ export const requestPasswordReset = asyncHandler(async (req: Request, res: Respo
   const user = await prisma.user.findUnique({ where: { email } });
   
   if (user) {
-    const resetToken = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: "1h" });
+    const resetToken = jwt.sign({ id: user.id, email: user.email, purpose: "password-reset" }, JWT_SECRET, { expiresIn: "1h" });
     const resetLink = `${process.env.FRONTEND_URL ?? "https://chopvela.com.ng"}/auth/reset-password?token=${resetToken}`;
 
     if (isEmailConfigured()) {
@@ -219,8 +219,12 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
   const { token, password } = req.body;
   let payload;
   try {
-    payload = jwt.verify(token, JWT_SECRET) as { id: string; email: string };
+    payload = jwt.verify(token, JWT_SECRET) as { id: string; email: string; purpose?: string };
   } catch {
+    res.status(400).json({ success: false, error: { message: "Invalid or expired reset token" } });
+    return;
+  }
+  if (payload.purpose !== "password-reset") {
     res.status(400).json({ success: false, error: { message: "Invalid or expired reset token" } });
     return;
   }
