@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
+import { apiBase } from '../lib/capacitor';
 
 interface SocketContextType {
   socket: Socket | null;
@@ -26,7 +27,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    const API_URL = import.meta.env.VITE_API_BASE || window.location.origin;
+    const API_URL = apiBase();
     const token = localStorage.getItem('foodiemarket_token');
     const newSocket = io(API_URL, {
       path: '/api/socket.io',

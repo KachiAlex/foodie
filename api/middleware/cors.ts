@@ -6,6 +6,9 @@ export function setupCors() {
       const allowed = [
         "http://localhost:5173",
         "http://localhost:3000",
+        "https://localhost",
+        "http://localhost",
+        "capacitor://localhost",
         "https://foodie-zeta-amber.vercel.app",
         "https://foodiemarket.vercel.app",
         "https://chopvela.com.ng",

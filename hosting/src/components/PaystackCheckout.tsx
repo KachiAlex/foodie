@@ -1,6 +1,8 @@
 import { useState, useRef } from "react";
 import { Btn, Fee, Modal, Notice, Panel, useFmt } from "@/components/redesign/ui";
 import { initiatePayment, verifyPayment } from "@/services/paymentApi";
+import { Browser } from "@capacitor/browser";
+import { isNative } from "@/lib/capacitor";
 
 interface PaystackCheckoutProps {
   orderId: string;
@@ -29,6 +31,32 @@ export function PaystackCheckout({ orderId, orderAmount, foodName, chefName, foo
     setStep("redirecting");
     try {
       const { authorization_url, reference } = await initiatePayment(orderId);
+
+      if (isNative()) {
+        // Native: open Paystack in a Custom Tab / SFSafariViewController
+        setStep("verifying");
+        const onDone = async () => {
+          try {
+            const result = await verifyPayment(reference);
+            if (result.status === "success" || result.status === "already_processed") {
+              setStep("success");
+              onSuccess(reference);
+            } else {
+              setErrorMsg("Payment was not completed. Please try again.");
+              setStep("error");
+            }
+          } catch {
+            setErrorMsg("Could not verify payment. Please contact support.");
+            setStep("error");
+          }
+        };
+        const listener = await Browser.addListener("browserFinished", async () => {
+          await listener.remove();
+          await onDone();
+        });
+        await Browser.open({ url: authorization_url });
+        return;
+      }
 
       // Open Paystack in a new tab
       const popup = window.open(authorization_url, "_blank", "width=600,height=700");

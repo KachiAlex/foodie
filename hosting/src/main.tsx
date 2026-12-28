@@ -11,6 +11,7 @@ import { CurrencyProvider } from "./context/CurrencyContext";
 import { SocketProvider } from "./context/SocketContext";
 import { registerSW } from 'virtual:pwa-register';
 import * as Sentry from '@sentry/react';
+import { isNative } from './lib/capacitor';
 
 if (import.meta.env.VITE_SENTRY_DSN) {
   Sentry.init({
@@ -20,8 +21,10 @@ if (import.meta.env.VITE_SENTRY_DSN) {
   });
 }
 
-// Register PWA service worker
-registerSW({ immediate: true });
+// Register PWA service worker (not needed inside the Capacitor webview)
+if (!isNative()) {
+  registerSW({ immediate: true });
+}
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
