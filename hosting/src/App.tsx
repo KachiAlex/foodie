@@ -1,4 +1,4 @@
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { lazy, Suspense, useEffect } from "react";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { LandingPage } from "@/pages/Landing";
@@ -63,6 +63,9 @@ export default function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/sell" element={<Navigate to="/auth/sign-up?role=vendor" replace />} />
+          <Route path="/vendor" element={<Navigate to="/auth/sign-up?role=vendor" replace />} />
+          <Route path="/become-a-vendor" element={<Navigate to="/auth/sign-up?role=vendor" replace />} />
           <Route path="/auth/sign-up" element={<SignUpPage />} />
           <Route path="/auth/sign-in" element={<SignInPage />} />
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />

@@ -76,6 +76,18 @@ function serveMetaPage(res: Response, build: (html: string) => string) {
   }
 }
 
+app.get(["/sell", "/vendor", "/become-a-vendor"], (_req, res) => {
+  serveMetaPage(res, (html) =>
+    injectMeta(html, {
+      title: "Sell your food on ChopVela | Vendor sign-up",
+      description:
+        "Turn your kitchen into a business. Join ChopVela, receive orders from hungry customers near you, and get paid securely through escrow. Free to sign up.",
+      image: "https://chopvela.com.ng/og-cover.png",
+      url: "https://chopvela.com.ng/sell",
+    })
+  );
+});
+
 app.get("/community/vendors/:id", async (req, res) => {
   const { id } = req.params;
   try {
